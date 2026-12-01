@@ -804,3 +804,164 @@ export function remapPointer(path: string, pointerMap: Map<string, string>): str
   }
   return path;
 }
+
+export class FlatInputError extends Error {
+  constructor(readonly line: number, readonly path: string, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+function flatKey(token: string, leaf: YangStatement, module: YangModule): unknown {
+  const effective = unwrap(module, leafType(leaf));
+  const name = typeof effective?.name === "string" ? effective.name : "";
+  if (INTEGER_KEY.has(name)) {
+    if (token.length > 21 || !/^(0|-?[1-9][0-9]*)$/.test(token)) {
+      throw new Error("integer list key must be in canonical decimal form");
+    }
+    return INT64.has(name) ? token : Number(token);
+  }
+  if (name === "boolean") {
+    if (token !== "true" && token !== "false") throw new Error("boolean list key must be true or false");
+    return token === "true";
+  }
+  if (name === "string" || name === "enumeration" || name === "identityref") return token;
+  throw new Error(`unsupported flat list key type '${name}'`);
+}
+
+/** JSON.parse already checked syntax. Inspect top-level member tokens before losing duplicate names. */
+function hasDuplicateFlatFields(raw: string): boolean {
+  const members = new Set<string>();
+  let depth = 0;
+  let previous = "";
+  for (const [token] of raw.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]:]/g)) {
+    if (token === "{" || token === "[") depth++;
+    if (token === "}" || token === "]") depth--;
+    if (depth === 1 && token === ":") {
+      const name = JSON.parse(previous) as string;
+      if (members.has(name)) return true;
+      members.add(name);
+    }
+    previous = token;
+  }
+  return false;
+}
+
+function* flatAssignments(text: string): Iterable<[number, string, unknown]> {
+  for (const [offset, assignment] of text.split("\n").entries()) {
+    if (!assignment.trim()) continue;
+    const line = offset + 1;
+    const separator = assignment.indexOf("=");
+    const path = separator < 0 ? assignment : assignment.slice(0, separator);
+    if (separator < 0 || path.split(".").some((part) => !part || /[\x00-\x1f]/.test(part))) {
+      throw new FlatInputError(line, path, "flat-syntax", "expected a dotted path followed by = and a JSON value");
+    }
+    const raw = assignment.slice(separator + 1);
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      throw new FlatInputError(line, path, "flat-syntax", "invalid JSON value");
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      yield [line, path, value];
+      continue;
+    }
+    if (hasDuplicateFlatFields(raw)) {
+      throw new FlatInputError(line, path, "flat-duplicate", "duplicate member in grouped assignment");
+    }
+    const fields = Object.entries(value);
+    if (!fields.length) {
+      throw new FlatInputError(line, path, "flat-path", "grouped assignment requires at least one child field");
+    }
+    for (const [key, item] of fields) {
+      if (!key || /[.=\x00-\x1f]/.test(key) || (item && typeof item === "object" && !Array.isArray(item))) {
+        throw new FlatInputError(line, path, "flat-path", "grouped fields must be direct leaves or leaf-lists");
+      }
+      yield [line, `${path}.${key}`, item];
+    }
+  }
+}
+
+export function decodeFlat(text: string, module: YangModule): {
+  data: Record<string, unknown>;
+  lines: Map<string, number>;
+} {
+  type ObjectNode = Record<string, unknown>;
+  const data: ObjectNode = Object.create(null);
+  const lines = new Map<string, number>();
+  const indexes = new Map<string, Map<string, number>>();
+  for (const [line, path, value] of flatAssignments(text)) {
+    const parts = path.split(".");
+    const fail = (code: string, message: string): never => {
+      throw new FlatInputError(line, path, code, message);
+    };
+
+    let schema: SchemaLike = module;
+    let object = data;
+    let parent = String(module.name);
+    let pointer = "";
+    const remember = (ptr: string) => {
+      if (!lines.has(ptr)) lines.set(ptr, line);
+    };
+    let i = 0;
+    while (i < parts.length) {
+      const token = parts[i];
+      const hits = resolveName(token, dataNodes(schema), parent, false, i === 0);
+      if (hits.length !== 1) {
+        fail(hits.length ? "ambiguous-name" : "unknown-field", `cannot resolve schema member '${token}'`);
+      }
+      const stmt = hits[0];
+      const name = memberKey(stmt, parent);
+      pointer = join(pointer, name);
+      remember(pointer);
+      parent = definingModule(stmt, parent);
+      i++;
+      const keyword = keywordOf(stmt);
+      if (keyword === "list") {
+        const keys = keyNames(stmt);
+        if (keys.length !== 1 || i + 1 >= parts.length) {
+          fail("flat-path", "expected a single-key list, a key and a child field");
+        }
+        const leaf = dataNodes(stmt).find((child) => child.name === keys[0]) ??
+          fail("flat-path", "cannot resolve the list key leaf");
+        const keyName = memberKey(leaf, parent);
+        const key = parts[i++];
+        const rows = (object[name] ??= []) as ObjectNode[];
+        let entries = indexes.get(pointer);
+        if (!entries) indexes.set(pointer, entries = new Map());
+        let index = entries.get(key);
+        if (index === undefined) {
+          const row: ObjectNode = Object.create(null);
+          try {
+            row[keyName] = flatKey(key, leaf, module);
+          } catch (error) {
+            fail("flat-key", (error as Error).message);
+          }
+          index = rows.length;
+          entries.set(key, index);
+          rows.push(row);
+        }
+        pointer = join(pointer, String(index));
+        remember(pointer);
+        remember(join(pointer, keyName));
+        object = rows[index];
+      } else if (keyword === "container" && i < parts.length) {
+        object = (object[name] ??= Object.create(null)) as ObjectNode;
+      } else if ((keyword === "leaf" || keyword === "leaf-list") && i === parts.length) {
+        if (Object.hasOwn(object, name)) {
+          fail("flat-duplicate", "field already assigned (list keys come from the path)");
+        }
+        object[name] = value;
+      } else {
+        fail("flat-path", "path must end at a leaf or leaf-list");
+      }
+      schema = stmt;
+    }
+  }
+  return { data, lines };
+}
+
+export function flatSourceLine(lines: Map<string, number>, pointer: string): number | undefined {
+  while (pointer && !lines.has(pointer)) pointer = pointer.slice(0, pointer.lastIndexOf("/"));
+  return lines.get(pointer);
+}

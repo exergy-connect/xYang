@@ -17,6 +17,7 @@ const uses_expand = @import("../uses_expand.zig");
 const Statement = ast.Statement;
 const Error = errors.Error;
 const Reporter = errors.Reporter;
+const transform = @import("transform.zig");
 
 /// Returns the statement that replaces the invocation, or null to remove it.
 pub const ApplyFn = *const fn (r: *Reporter, invocation: *Statement, context_module: *Module) Error!?*Statement;
@@ -96,17 +97,57 @@ pub fn augmentOwner(module: *Module, path: []const u8, file: ?[]const u8) ?*Modu
 
 /// Apply callbacks after loading YANG or native JSON.
 pub fn applyExtensionInvocations(r: *Reporter, module: *Module) Error!void {
-    module.statements = try walk(r, module, module.statements.items, false, true);
+    module.statements = try walk(r, module, module.statements.items, false, null, false);
 }
 
 /// Merge own augments on the export copy; leave imported modules untouched.
 pub fn applyForExport(r: *Reporter, module: *Module) Error!void {
     // A copied module must index its copied structures, not the original nodes.
     module.structures = .empty;
-    module.statements = try walk(r, module, module.statements.items, true, true);
+    module.statements = try walk(r, module, module.statements.items, true, null, false);
 }
 
-fn walk(r: *Reporter, module: *Module, statements: []const *Statement, export_view: bool, at_root: bool) Error!std.ArrayList(*Statement) {
+fn mandatoryDefault(r: *Reporter, owner: ?*const Statement, statements: []const *Statement, inherited: bool) Error!bool {
+    var enabled: ?bool = null;
+    for (statements) |child| {
+        if (!transform.isInvocation(child, "mandatory-by-default")) continue;
+        if (owner) |node| {
+            if (node.kind() != .container and node.kind() != .list)
+                return r.fail(.semantic, "xt:mandatory-by-default is allowed only on a module, container, or list", .{});
+        }
+        if (enabled != null) return r.fail(.semantic, "duplicate xt:mandatory-by-default", .{});
+        const arg = child.data.extension_invocation.argument orelse "";
+        const on = std.mem.eql(u8, arg, "true");
+        if (child.statements.items.len != 0 or (!on and !std.mem.eql(u8, arg, "false")))
+            return r.fail(.semantic, "xt:mandatory-by-default requires true or false and no body", .{});
+        enabled = on;
+    }
+    return enabled orelse inherited;
+}
+
+fn requireChildLeaves(r: *Reporter, owner: ?*const Statement, children: []*Statement) Error!void {
+    const key_text = if (owner != null and owner.?.kind() == .list) owner.?.data.list.key orelse "" else "";
+    for (children) |*child| {
+        if (child.*.kind() != .leaf or child.*.data.leaf.mandatory_opt_out) continue;
+        var keys = std.mem.tokenizeAny(u8, key_text, &std.ascii.whitespace);
+        while (keys.next()) |key| {
+            if (std.mem.eql(u8, key, child.*.name)) break;
+        } else {
+            if (child.*.data.leaf.default != null)
+                return r.fail(.semantic, "xt:mandatory-by-default: leaf '{s}' with a default must opt out with mandatory false", .{child.*.name});
+            if (!child.*.data.leaf.mandatory) {
+                const required = try r.arena.create(Statement);
+                required.* = child.*.*;
+                required.data.leaf.mandatory = true;
+                child.* = required;
+            }
+        }
+    }
+}
+
+fn walk(r: *Reporter, module: *Module, statements: []const *Statement, export_view: bool, owner: ?*const Statement, inherited: bool) Error!std.ArrayList(*Statement) {
+    const at_root = owner == null;
+    const mandatory = try mandatoryDefault(r, owner, statements, inherited);
     var out: std.ArrayList(*Statement) = .empty;
     var kept_extensions: usize = 0;
     for (statements) |s| {
@@ -115,8 +156,8 @@ fn walk(r: *Reporter, module: *Module, statements: []const *Statement, export_vi
         if (s.kind() == .extension_invocation) {
             const inv = s.data.extension_invocation;
             if (isRfc8791(s, "augment-structure")) {
-                const owner = augmentOwner(module, inv.argument orelse "", s.included_from);
-                foreign = owner != null and owner.? != module;
+                const target_owner = augmentOwner(module, inv.argument orelse "", s.included_from);
+                foreign = target_owner != null and target_owner.? != module;
             }
             if (export_view and foreign) {
                 // Validate the target without merging into the imported module.
@@ -133,12 +174,13 @@ fn walk(r: *Reporter, module: *Module, statements: []const *Statement, export_vi
         }
         const node = cur orelse continue;
         if (node.kind() == .choice) {
-            for (node.data.choice.cases.items) |case| case.statements = try walk(r, module, case.statements.items, export_view, false);
+            for (node.data.choice.cases.items) |case| case.statements = try walk(r, module, case.statements.items, export_view, case, mandatory);
         }
-        node.statements = try walk(r, module, node.statements.items, export_view, false);
+        node.statements = try walk(r, module, node.statements.items, export_view, node, mandatory);
         if (at_root and node.kind() == .extension_invocation) kept_extensions += 1;
         try out.append(r.arena, node);
     }
+    if (mandatory) try requireChildLeaves(r, owner, out.items);
     return out;
 }
 

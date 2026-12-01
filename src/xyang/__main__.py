@@ -126,6 +126,7 @@ def _json_validation_report(result: dict[str, Any]) -> str:
     errors = [
         {
             **({"document": issue["document"]} if "document" in issue else {}),
+            **({"line": issue["line"]} if "line" in issue else {}),
             "path": issue["path"],
             "code": issue["code"],
             "message": issue["message"],
@@ -221,9 +222,9 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser = subparsers.add_parser(
         "validate",
         parents=[path_parent],
-        help="Validate JSON data against a YANG module",
+        help="Validate instance data against a YANG module",
         description=(
-            "Validate JSON or YAML instance data against a YANG module.\n"
+            "Validate JSON, YAML, or flat text instance data against a YANG module.\n"
             "Exit 0 is valid, 1 is invalid, and 2 is a usage or module error."
         ),
         formatter_class=_CliHelpFormatter,
@@ -247,9 +248,14 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="?",
         default=None,
         help=(
-            "Path to JSON or YAML data (.yaml/.yml need PyYAML). "
-            "'-' or omitted reads JSON from stdin. Default: stdin"
+            "Path to instance data (.yaml/.yml need PyYAML). "
+            "'-' or omitted reads the selected input format from stdin. Default: stdin"
         ),
+    )
+    validate_parser.add_argument(
+        "--input-format",
+        choices=("flat",),
+        help="Read dotted YANG path=JSON value assignments. Default: infer JSON or YAML as usual.",
     )
     validate_parser.add_argument(
         "--format",
@@ -440,6 +446,10 @@ def main() -> int:
         if not p.exists():
             print(f"Error: file not found: {p}", file=sys.stderr)
             return 2
+        flat = args.input_format == "flat"
+        if flat and (args.native_json or args.canonical or args.rpc is not None or args.action is not None):
+            print("Error: --input-format flat applies to datastore data and uses RFC 7951 values", file=sys.stderr)
+            return 2
         if args.rpc is not None and args.action is not None:
             print("Error: --rpc and --action are mutually exclusive", file=sys.stderr)
             return 2
@@ -488,6 +498,28 @@ def main() -> int:
                     modules=modules,
                     mode=mode,
                 )
+            if flat:
+                if args.data_file is not None and str(args.data_file) != "-":
+                    raw = args.data_file.read_text(encoding="utf-8")
+                else:
+                    raw = sys.stdin.read()
+                result = validator.validate_flat(
+                    raw, allow_jsonld=args.allow_jsonld, allow_json_schema=args.allow_json_schema,
+                )
+                if args.format == "json":
+                    print(_json_validation_report(result))
+                elif result["valid"]:
+                    print("Valid.")
+                else:
+                    print("Validation failed:", file=sys.stderr)
+                    for issue in result["errors"]:
+                        location = f"line {issue['line']}: " if "line" in issue else ""
+                        print(f"  {location}{issue['path']}: {issue['message']}", file=sys.stderr)
+                for issue in result["warnings"]:
+                    location = f"line {issue['line']}: " if "line" in issue else ""
+                    print(f"Warning: {location}{issue['path']}: {issue['message']}", file=sys.stderr)
+                return 0 if result["valid"] else 1
+
             yaml_input = False
             if args.data_file is not None and str(args.data_file) != "-":
                 data_path = Path(args.data_file)

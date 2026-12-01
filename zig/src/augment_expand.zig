@@ -415,6 +415,7 @@ fn applyDeviate(r: *Reporter, path: []const u8, node: *Statement, dv: *const ast
         };
         try checkSingle(r, path, node, dv, "mandatory", slot.*, true);
         slot.* = value;
+        if (node.kind() == .leaf) node.data.leaf.mandatory_opt_out = !value;
     }
     if (dv.min_elements) |value| {
         const slot = if (node.kind() == .refine) null else node.minElementsSlot();

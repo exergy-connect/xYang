@@ -479,7 +479,7 @@ pub fn evaluate(a: Allocator, expr: *const Expr, value: Val, message: *[]const u
     };
 }
 
-fn isInvocation(stmt: *const Statement, name: []const u8) bool {
+pub fn isInvocation(stmt: *const Statement, name: []const u8) bool {
     if (stmt.kind() != .extension_invocation) return false;
     const inv = stmt.data.extension_invocation;
     return std.mem.eql(u8, inv.resolved_module, TRANSFORM_MODULE) and std.mem.eql(u8, inv.resolved_extension.name, name);

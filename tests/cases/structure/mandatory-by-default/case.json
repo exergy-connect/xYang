@@ -1,0 +1,11 @@
+{
+  "description": "Module-level mandatory defaults apply to descendant leaves and respect explicit opt-outs, refine, and nested overrides.",
+  "module": "m.yang",
+  "json_form": true,
+  "instances": [
+    { "name": "optional leaves omitted", "data": { "version": 1, "top": { "name": "one", "item": [{ "id": 0, "enabled": false }] } }, "valid": true },
+    { "name": "missing module leaf", "data": { "top": { "name": "one" } }, "valid": false, "errors": [{ "path": "/version", "code": "mandatory" }] },
+    { "name": "missing container leaf", "data": { "version": 1 }, "valid": false, "errors": [{ "path": "/top/name", "code": "mandatory" }] },
+    { "name": "missing leaf introduced by uses", "data": { "version": 1, "top": { "name": "one", "item": [{ "id": 0 }] } }, "valid": false, "errors": [{ "path": "/top/item/0/enabled", "code": "mandatory" }] }
+  ]
+}

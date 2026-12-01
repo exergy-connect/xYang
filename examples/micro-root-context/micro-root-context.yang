@@ -1,0 +1,273 @@
+module micro-root-context {
+  yang-version 1.1;
+  namespace "urn:untool:micro-root:context";
+  prefix ctx;
+
+  import xyang-transform { prefix xt; }
+
+  description
+    "Context reported by micro-root during bootstrap, including hardware
+     inventory and observations about its environment. Hardware list
+     indices are assigned by the kernel for each report.";
+
+  xt:mandatory-by-default true;
+
+  typedef pci-id {
+    type string { pattern '[0-9a-f]{4}'; }
+  }
+
+  typedef ipv4-address {
+    type string {
+      pattern '(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}';
+    }
+  }
+
+  typedef mac-address {
+    type string { pattern '([0-9a-f]{2}:){5}[0-9a-f]{2}'; }
+  }
+
+  container cpu {
+    config false;
+    leaf vendor { type string; }
+    leaf model-name { type string; }
+    leaf family { type uint32; }
+    leaf model { type uint32; }
+    leaf stepping { type uint32; }
+    leaf hypervisor { type string; mandatory false; }
+    leaf phys-bits { type uint8; mandatory false; }
+    leaf virt-bits { type uint8; mandatory false; }
+    container frequency {
+      leaf min-mhz { type uint32; units "MHz"; mandatory false; }
+      leaf step-mhz { type uint32; units "MHz"; mandatory false; }
+      leaf base-mhz { type uint32; units "MHz"; mandatory false; }
+      leaf max-mhz { type uint32; units "MHz"; mandatory false; }
+    }
+    leaf sockets { type uint32; }
+    leaf cores-per-socket { type uint32; }
+    leaf threads-per-core { type uint32; }
+    leaf list-source {
+      type enumeration { enum acpi_madt; enum boot_cpu_only; }
+    }
+    leaf-list flags { type string; }
+    list logical-cpu {
+      key "id";
+      min-elements 1;
+      leaf id { type uint32; }
+      leaf apic { type uint32; }
+      leaf node {
+        type leafref { path "/ctx:numa/ctx:node/ctx:id"; }
+      }
+      leaf socket { type uint32; }
+      leaf core { type uint32; }
+      leaf running { type boolean; }
+      list cache {
+        key "id";
+        leaf id { type uint32; }
+        leaf instance { type uint32; }
+      }
+    }
+  }
+
+  list cache {
+    config false;
+    key "id";
+    leaf id { type uint32; }
+    leaf name { type string; }
+    leaf size { type uint32; units "bytes"; }
+    leaf ways { type uint32; }
+    leaf line { type uint32; units "bytes"; }
+    leaf sets { type uint32; }
+    leaf type {
+      type enumeration { enum data; enum instruction; enum unified; }
+    }
+    leaf instances { type uint32; }
+  }
+
+  container numa {
+    config false;
+    leaf source {
+      type enumeration { enum acpi_srat; enum none; }
+    }
+    leaf distance-source {
+      type enumeration { enum acpi_slit; enum default; }
+    }
+    list node {
+      key "id";
+      min-elements 1;
+      must "count(distances) = count(../node)";
+      leaf id { type uint32; }
+      leaf domain { type uint32; }
+      leaf memory { type uint64; units "bytes"; }
+      leaf-list cpu {
+        type leafref { path "/ctx:cpu/ctx:logical-cpu/ctx:id"; }
+      }
+      leaf-list distances {
+        type uint32;
+        description "Distance to each node, in ascending node-ID order.";
+      }
+      list range {
+        key "index";
+        leaf index { type uint32; }
+        leaf base { type uint64; }
+        leaf end { type uint64; description "Inclusive end address."; }
+        leaf hotplug { type boolean; }
+        leaf nonvolatile { type boolean; }
+      }
+    }
+  }
+
+  container gpu {
+    config false;
+    list device {
+      key "id";
+      leaf id { type uint32; }
+      leaf pci-address {
+        type string { pattern '[0-9]+:[0-9]+\.[0-9]+'; }
+      }
+      leaf vendor { type pci-id; }
+      leaf device { type pci-id; }
+      leaf vendor-name { type string; }
+      leaf subsystem {
+        type string { pattern '[0-9a-f]{4}:[0-9a-f]{4}'; }
+      }
+      leaf revision { type string { pattern '[0-9a-f]{2}'; } }
+      leaf class { type string { pattern '03[0-9a-f]{2}'; } }
+      leaf type {
+        type enumeration { enum vga; enum "8514"; enum xga; enum "3d"; enum display; }
+      }
+      leaf-list caps { type string; }
+      list bar {
+        key "index";
+        leaf index { type uint8 { range "0..5"; } }
+        leaf kind {
+          type enumeration { enum io; enum mem32; enum mem64; }
+        }
+        leaf prefetchable { type boolean; }
+        leaf base { type uint64; }
+        leaf size { type uint64; units "bytes"; }
+      }
+      container pcie {
+        presence "Link information was available.";
+        leaf max-speed-tenths { type uint32; units "0.1 GT/s"; }
+        leaf current-speed-tenths { type uint32; units "0.1 GT/s"; }
+        leaf max-width { type uint8; }
+        leaf current-width { type uint8; }
+      }
+      container frequency {
+        presence "GPU frequency information was available.";
+        leaf min-mhz { type uint32; units "MHz"; }
+        leaf max-mhz { type uint32; units "MHz"; }
+        leaf step-mhz { type uint32; units "MHz"; }
+      }
+    }
+  }
+
+  container network {
+    config false;
+    description "Network observations from the bootstrap interface.";
+    container gateway {
+      presence "The interface learned a default IPv4 gateway.";
+      leaf ip {
+        type ipv4-address;
+      }
+      leaf mac {
+        type mac-address;
+        mandatory false;
+        description "Gateway MAC learned through ARP, when resolved.";
+      }
+    }
+    leaf-list dns {
+      type ipv4-address;
+      description "DNS servers learned by the bootstrap interface.";
+    }
+    leaf mtu {
+      type uint16 { range "68..max"; }
+      units "bytes";
+      mandatory false;
+      description "IPv4 interface MTU used by bootstrap.";
+    }
+    leaf link-speed-mbps {
+      type uint32 { range "1..max"; }
+      units "Mbit/s";
+      mandatory false;
+      description "Link speed reported by the network driver, when known.";
+    }
+    container bootstrap-server {
+      presence "The registration connection provided a TCP RTT sample.";
+      leaf ip { type ipv4-address; }
+      leaf port { type uint16 { range "1..max"; } }
+      leaf rtt-ms {
+        type uint32;
+        units "milliseconds";
+        description
+          "Time from the registration TCP SYN to its SYN-ACK, sampled at
+           millisecond resolution on a connection without a SYN retry.";
+      }
+    }
+    container wifi {
+      description "Wi-Fi networks observed during a scan.";
+      list detected-network {
+        key "bssid";
+        description
+          "One entry per observed BSSID. Access points advertising the
+           same SSID appear as separate entries.";
+        leaf bssid {
+          type mac-address;
+          description "Access-point address in lowercase colon-separated form.";
+        }
+        leaf ssid {
+          type string { length "1..32"; }
+          mandatory false;
+          description "Advertised SSID when visible and valid UTF-8.";
+        }
+        leaf ssid-bytes {
+          type binary { length "1..32"; }
+          mandatory false;
+          description "Advertised SSID bytes when the name is not valid UTF-8.";
+        }
+        leaf channel {
+          type uint8 { range "1..255"; }
+          mandatory false;
+          description "Observed channel number, when known.";
+        }
+        leaf signal-dbm {
+          type int16 { range "-255..0"; }
+          units "dBm";
+          mandatory false;
+          description "Signal measured on the strongest receiving antenna, when available.";
+        }
+        leaf security {
+          type enumeration {
+            enum open;
+            enum wep;
+            enum wpa;
+            enum wpa2;
+            enum unknown;
+          }
+          description "Security classification reported by the scanner.";
+        }
+        leaf-list rate-codes {
+          type uint8;
+          description
+            "Raw octets from the Supported Rates and Extended Supported
+             Rates elements, including the basic-rate flag.";
+        }
+        container rsn {
+          presence "The scanner decoded RSN parameters.";
+          leaf group-cipher {
+            type uint8;
+            description "Advertised group cipher suite type.";
+          }
+          leaf pairwise-ccmp {
+            type boolean;
+            description "Whether the network advertises pairwise CCMP.";
+          }
+          leaf psk {
+            type boolean;
+            description "Whether the network advertises pre-shared-key authentication.";
+          }
+        }
+      }
+    }
+  }
+}

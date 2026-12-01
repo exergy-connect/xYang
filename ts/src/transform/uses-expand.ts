@@ -405,6 +405,7 @@ function applyRefinesFromUses(usesStmt: YangStatement, expanded: YangStatement[]
     }
     if (typeof rf.refined_mandatory === "boolean") {
       target.mandatory = rf.refined_mandatory;
+      if (target.keyword === "leaf") target.mandatory_opt_out = !rf.refined_mandatory;
     }
     if (typeof rf.refined_config === "boolean") {
       target.config = rf.refined_config;

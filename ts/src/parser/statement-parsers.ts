@@ -4,6 +4,7 @@ import {
   YangExtensionInvocationStmt,
   YangExtensionStmt,
   YangLeafListStmt,
+  YangLeafStmt,
   YangListStmt,
   YangMustStmt,
   YangRefineStmt,
@@ -1153,6 +1154,7 @@ export class StatementParsers {
       xpath_prefixes?: Record<string, string>;
     };
     mandatory?: boolean;
+    mandatory_opt_out?: boolean;
     default?: unknown;
     key?: string;
     description?: string;
@@ -1190,6 +1192,7 @@ export class StatementParsers {
     if (stmt.mandatory !== undefined) {
       out.mandatory = stmt.mandatory;
     }
+    if (stmt.mandatory_opt_out) out.mandatory_opt_out = true;
     if (stmt.default !== undefined) {
       out.default = stmt.default;
     }
@@ -1664,6 +1667,7 @@ export class StatementParsers {
     }
     if (parent && typeof parent === "object" && "mandatory" in parent) {
       (parent as { mandatory?: boolean }).mandatory = value;
+      if (parent instanceof YangLeafStmt) parent.mandatory_opt_out = !value;
     }
     tokens.consume_if_type(YangTokenType.SEMICOLON);
   }

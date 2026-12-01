@@ -695,6 +695,7 @@ def _convert_leaf(
         description=description,
         type=type_stmt,
         mandatory=mandatory,
+        mandatory_opt_out=xyang.get(XYangKey.MANDATORY) is False,
         default=default,
     )
     leaf.must_statements = must_list

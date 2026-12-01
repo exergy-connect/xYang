@@ -136,6 +136,7 @@ def _apply_refine_mandatory(stmt: YangStatement, refine: YangRefineStmt) -> None
         return
     if isinstance(stmt, YangLeafStmt):
         stmt.mandatory = rm
+        stmt.mandatory_opt_out = not rm
         logger.debug("refine applied mandatory: stmt=%r mandatory=%r", stmt, rm)
     elif isinstance(stmt, YangChoiceStmt):
         stmt.mandatory = rm

@@ -14,6 +14,15 @@ module xyang-transform {
        into nested members throughout the instance before validation.";
   }
 
+  extension mandatory-by-default {
+    argument enabled;
+    description
+      "An inherited module, container, or list setting. When true,
+       descendant leaves are mandatory unless they explicitly specify
+       mandatory false or an inner scope disables the setting. List keys
+       are already required by the key statement.";
+  }
+
   extension normalize {
     description
       "Conditional normalization rules with nested if statements. A null

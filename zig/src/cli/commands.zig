@@ -68,8 +68,8 @@ pub const COMMANDS = [_]Command{
     },
     .{
         .name = "validate",
-        .summary = "Validate JSON data against a YANG module",
-        .usage = "usage: " ++ PROG ++ " validate [-h] [--include-path DIR] [--format {text,json}] [--native-json]\n" ++
+        .summary = "Validate instance data against a YANG module",
+        .usage = "usage: " ++ PROG ++ " validate [-h] [--include-path DIR] [--format {text,json}] [--input-format flat] [--native-json]\n" ++
             "                      [--canonical] [--rpc NAME] [--action PATH] [--output]\n" ++
             "                      [--context FILE]\n" ++
             "                      [--features JSON] [--anydata-validation {off,complete,candidate}]\n" ++
@@ -77,18 +77,19 @@ pub const COMMANDS = [_]Command{
             "                      yang_file [data_file]\n",
         .help =
         \\
-        \\Validate JSON or YAML instance data against a YANG module.
+        \\Validate JSON or flat text instance data against a YANG module.
         \\Exit 0 is valid, 1 is invalid, and 2 is a usage or module error.
         \\
         \\positional arguments:
         \\  yang_file                     Path to .yang file
-        \\  data_file                     Path to JSON or YAML data (.yaml/.yml need PyYAML). '-'
-        \\                                or omitted reads JSON from stdin. Default: stdin
+        \\  data_file                     Path to instance data. '-' or omitted reads the selected input
+        \\                                format from stdin. Default: stdin
         \\
         \\options:
         \\  -h, --help                    show this help message and exit
         \\  --include-path DIR            Directory to search for imported modules (repeatable;
         \\                                searched after the main file's directory). Default: none
+        \\  --input-format flat          Read dotted YANG path=JSON value assignments.
         \\  --format {text,json}          Output format: text (default) or json ({valid, errors}
         \\                                on stdout)
         \\  --no-jsonld                   Reject JSON-LD annotations (allowed by default)
@@ -142,13 +143,13 @@ pub const COMMANDS = [_]Command{
         \\
         ,
         .options = &.{
-            .{ .long = "--no-jsonld" },                                         .{ .long = "--no-json-schema-annotations" },
-            INCLUDE_PATH,                                                       .{ .long = "--format", .metavar = "{text,json}", .choices = &.{ "text", "json" } },
-            .{ .long = "--native-json" },                                       .{ .long = "--rpc", .metavar = "NAME" },
-            .{ .long = "--canonical" },                                         .{ .long = "--action", .metavar = "PATH" },
-            .{ .long = "--output" },                                            .{ .long = "--context", .metavar = "FILE" },
-            .{ .long = "--features", .metavar = "JSON" },                       .{ .long = "--anydata-validation", .metavar = "{off,complete,candidate}", .choices = &.{ "off", "complete", "candidate" } },
-            .{ .long = "--anydata-module", .metavar = "PATH", .repeat = true },
+            .{ .long = "--no-jsonld" },                                                                                                  .{ .long = "--no-json-schema-annotations" },
+            .{ .long = "--input-format", .metavar = "flat", .choices = &.{"flat"} },                                                     INCLUDE_PATH,
+            .{ .long = "--format", .metavar = "{text,json}", .choices = &.{ "text", "json" } },                                          .{ .long = "--native-json" },
+            .{ .long = "--rpc", .metavar = "NAME" },                                                                                     .{ .long = "--canonical" },
+            .{ .long = "--action", .metavar = "PATH" },                                                                                  .{ .long = "--output" },
+            .{ .long = "--context", .metavar = "FILE" },                                                                                 .{ .long = "--features", .metavar = "JSON" },
+            .{ .long = "--anydata-validation", .metavar = "{off,complete,candidate}", .choices = &.{ "off", "complete", "candidate" } }, .{ .long = "--anydata-module", .metavar = "PATH", .repeat = true },
         },
         .positionals = &.{ .{ .name = "yang_file" }, .{ .name = "data_file", .optional = true } },
         .run = runValidate,
@@ -456,6 +457,11 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
     const rpc = parsed.value("--rpc");
     const action = parsed.value("--action");
     const context = parsed.value("--context");
+    const flat = parsed.value("--input-format") != null;
+    const json_output = std.mem.eql(u8, parsed.value("--format") orelse "text", "json");
+    if (flat and (parsed.flag("--native-json") or parsed.flag("--canonical") or rpc != null or action != null))
+        return fail(ctx, "--input-format flat applies to datastore data and uses RFC 7951 values", .{});
+
     if (rpc != null and action != null) {
         try ctx.err.writeAll("Error: --rpc and --action are mutually exclusive\n");
         return 2;
@@ -496,13 +502,33 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
     if (data_file != null and !std.mem.eql(u8, data_file.?, "-")) {
         const data_path = data_file.?;
         if (!exists(ctx, data_path)) return fail(ctx, "file not found: {s}", .{data_path});
-        text = (try readInstanceFile(ctx, data_path, &message)) orelse return fail(ctx, "{s}", .{message});
+        text = if (flat)
+            try std.Io.Dir.cwd().readFileAlloc(ctx.io, data_path, ctx.arena, .unlimited)
+        else
+            (try readInstanceFile(ctx, data_path, &message)) orelse return fail(ctx, "{s}", .{message});
     } else {
         var buf: [4096]u8 = undefined;
         var r = std.Io.File.stdin().reader(ctx.io, &buf);
         text = try r.interface.allocRemaining(ctx.arena, .unlimited);
     }
-    const data = jv.parse(ctx.arena, text, &message) catch |err| switch (err) {
+    const encoding = xyang.instance_encoding;
+    var lines: encoding.FlatLines = .empty;
+    const data = if (flat) switch (try encoding.decodeFlat(ctx.arena, module, text)) {
+        .decoded => |decoded| blk: {
+            lines = decoded.lines;
+            break :blk decoded.data;
+        },
+        .invalid => |issue| {
+            if (json_output) {
+                try ctx.out.writeAll("{\"valid\": false, \"errors\": [");
+                try writeIssue(ctx.out, issue.path, issue.code, issue.message, "data", issue.line);
+                try ctx.out.writeAll("]}\n");
+            } else {
+                try ctx.err.print("Validation failed:\n  line {d}: {s}: {s}\n", .{ issue.line, issue.path, issue.message });
+            }
+            return 1;
+        },
+    } else jv.parse(ctx.arena, text, &message) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return fail(ctx, "{s}", .{message}),
     };
@@ -523,44 +549,59 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
         else => return err,
     };
 
-    const format = parsed.value("--format") orelse "text";
-    if (std.mem.eql(u8, format, "json")) {
-        for (result.warnings) |w| try ctx.err.print("Warning: {s}: {s}\n", .{ w.pointer, w.message });
-        const str = struct {
-            fn f(w: *std.Io.Writer, v: []const u8) !void {
-                try std.json.Stringify.encodeJsonString(v, .{ .escape_unicode = true }, w);
-            }
-        }.f;
+    if (json_output) {
+        for (result.warnings) |w| {
+            try ctx.err.writeAll("Warning: ");
+            try writeLocation(ctx.err, encoding.flatSourceLine(lines, w.pointer));
+            try ctx.err.print("{s}: {s}\n", .{ w.pointer, w.message });
+        }
         try ctx.out.writeAll("{\"valid\": ");
         try ctx.out.writeAll(if (result.valid()) "true" else "false");
         try ctx.out.writeAll(", \"errors\": [");
         for (result.errors, 0..) |e, i| {
             if (i > 0) try ctx.out.writeAll(", ");
-            try ctx.out.writeAll("{");
-            if (!std.mem.eql(u8, e.document, "data")) {
-                try ctx.out.writeAll("\"document\": ");
-                try str(ctx.out, e.document);
-                try ctx.out.writeAll(", ");
-            }
-            try ctx.out.writeAll("\"path\": ");
-            try str(ctx.out, e.pointer);
-            try ctx.out.writeAll(", \"code\": ");
-            try str(ctx.out, e.code);
-            try ctx.out.writeAll(", \"message\": ");
-            try str(ctx.out, e.message);
-            try ctx.out.writeAll("}");
+            try writeIssue(ctx.out, e.pointer, e.code, e.message, e.document, encoding.flatSourceLine(lines, e.pointer));
         }
         try ctx.out.writeAll("]}\n");
         return if (result.valid()) 0 else 1;
     }
     if (result.valid()) {
         try ctx.out.writeAll("Valid.\n");
-        for (result.warnings) |w| try ctx.out.print("  Warning: {s}\n", .{try yv.formatError(ctx.arena, w)});
+        for (result.warnings) |w| {
+            try ctx.out.writeAll("  Warning: ");
+            try writeLocation(ctx.out, encoding.flatSourceLine(lines, w.pointer));
+            try ctx.out.print("{s}\n", .{try yv.formatError(ctx.arena, w)});
+        }
         return 0;
     }
     try ctx.err.writeAll("Validation failed:\n");
-    for (result.errors) |e| try ctx.err.print("  {s}\n", .{try yv.formatError(ctx.arena, e)});
+    for (result.errors) |e| {
+        try ctx.err.writeAll("  ");
+        try writeLocation(ctx.err, encoding.flatSourceLine(lines, e.pointer));
+        try ctx.err.print("{s}\n", .{try yv.formatError(ctx.arena, e)});
+    }
     return 1;
+}
+
+fn writeLocation(w: *std.Io.Writer, line: ?usize) !void {
+    if (line) |number| try w.print("line {d}: ", .{number});
+}
+
+fn writeIssue(w: *std.Io.Writer, path: []const u8, code: []const u8, message: []const u8, document: []const u8, line: ?usize) !void {
+    try w.writeByte('{');
+    if (!std.mem.eql(u8, document, "data")) {
+        try w.writeAll("\"document\": ");
+        try std.json.Stringify.encodeJsonString(document, .{ .escape_unicode = true }, w);
+        try w.writeAll(", ");
+    }
+    if (line) |number| try w.print("\"line\": {d}, ", .{number});
+    try w.writeAll("\"path\": ");
+    try std.json.Stringify.encodeJsonString(path, .{ .escape_unicode = true }, w);
+    try w.writeAll(", \"code\": ");
+    try std.json.Stringify.encodeJsonString(code, .{ .escape_unicode = true }, w);
+    try w.writeAll(", \"message\": ");
+    try std.json.Stringify.encodeJsonString(message, .{ .escape_unicode = true }, w);
+    try w.writeByte('}');
 }
 
 fn convertText(ctx: Io, module: *xyang.Module, diag: *xyang.Diagnostic, parsed: *const args_mod.Parsed) xyang.json_generator.Error![]const u8 {

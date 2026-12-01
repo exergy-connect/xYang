@@ -494,6 +494,8 @@ def _apply_deviate(node: YangStatement, deviate: YangDeviateStmt) -> None:
             node, deviate, "mandatory", deviate.mandatory,
             present=bool(node.mandatory), always_present=True,  # type: ignore[attr-defined]
         )
+        if isinstance(node, YangLeafStmt):
+            node.mandatory_opt_out = not node.mandatory
     if deviate.min_elements is not None:
         _require(node, "min-elements", isinstance(node, (YangListStmt, YangLeafListStmt)))
         node.min_elements = _single(  # type: ignore[attr-defined]

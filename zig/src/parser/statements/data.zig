@@ -393,7 +393,10 @@ pub fn parseLeafMandatory(p: *Parser, parent: Parent) Error!void {
     const value = try p.parseBooleanArgument(kw.MANDATORY);
     switch (parent) {
         .stmt => |s| switch (s.data) {
-            .leaf => |*d| d.mandatory = value,
+            .leaf => |*d| {
+                d.mandatory = value;
+                d.mandatory_opt_out = !value;
+            },
             .anydata => |*d| d.mandatory = value,
             .anyxml => |*d| d.mandatory = value,
             else => {},

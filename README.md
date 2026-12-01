@@ -180,6 +180,50 @@ RFC 7951 JSON is the default for JSON instance input (the JSON document, not the
 
 ---
 
+### Flat text input
+
+The [micro-root context example](examples/micro-root-context/) pairs a YANG model with a captured bootstrap report.
+
+Use `validate --input-format flat` in the Python, TypeScript, or Zig CLI to
+read a datastore instance from a text file or stdin. For example:
+
+```text
+interfaces.interface.eth0.enabled=true
+interfaces.interface.eth0.mtu=1500
+interfaces.interface.eth0.received-bytes="18446744073709551615"
+interfaces.interface.eth0.addresses=["192.0.2.1"]
+```
+
+Each nonblank line assigns a leaf or leaf-list. Split the line at its first
+`=`. The left-hand side is a dotted schema path. A single-key list consumes
+the next segment as its key, so `eth0` above supplies the key leaf for the
+`interface` entry. The first encounter determines the position of a list
+entry. Key segments must be nonempty and cannot contain dots, equals signs,
+or ASCII control characters. Supported key types are strings, enumerations,
+identityrefs, booleans, and integers. Integer keys use canonical decimal
+notation. Qualify schema names with their module name where required.
+
+A container or keyed list entry can share one prefix across several fields.
+For example, `interfaces.interface.eth0={"enabled":true,"mtu":1500}` is equivalent
+to the first two lines above. The object must contain at least one direct leaf
+or leaf-list member. Duplicate assignments report the line where they occur.
+
+The right-hand side is a JSON value with RFC 7951 leaf encoding. In particular,
+use JSON strings for `int64`, `uint64`, and `decimal64`. Use an array for a
+leaf-list. Each field can be assigned once, and list keys come from the path.
+Flat input uses normal YANG validation after decoding. Diagnostics include a
+one-based source line when available, including in `--format json` output.
+
+In Python, use `YangValidator(module).validate_flat(text)` to get the same
+structured validation result without invoking the CLI.
+
+```sh
+xyang validate --input-format flat model.yang report.txt
+```
+
+For model authoring, [`xt:mandatory-by-default`](docs/instance-normalization.md#mandatory-leaves-by-default)
+makes descendant leaves required with an explicit opt-out.
+
 ## Example: IETF YANG Push notification
 
 Under [`examples/ietf-yang-push/`](examples/ietf-yang-push/) there is a captured device notification: [`27-push-update.json`](examples/ietf-yang-push/27-push-update.json) uses the [RFC 8791](https://www.rfc-editor.org/rfc/rfc8791) envelope (`ietf-yp-notification:envelope`) with a `ietf-yang-push:push-change-update` payload in `contents` **anydata**. The `modules/` directory is the publisher YANG library.

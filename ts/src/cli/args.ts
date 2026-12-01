@@ -12,6 +12,7 @@ export type ValidateCliArgs = CommonCliArgs & AnnotationOptions & {
   anydataValidation: AnydataValidationCli;
   anydataModulePaths: string[];
   format: "text" | "json";
+  flat: boolean;
   /** ``null`` enables every declared feature. */
   features: Record<string, string[]> | null;
   nativeJson: boolean;
@@ -149,14 +150,14 @@ const parseCommand: CliCommand<IncludeState> = {
 
 const validateCommand: CliCommand<ValidateState> = {
   name: "validate",
-  summary: "Validate JSON instance data against a YANG module",
+  summary: "Validate instance data against a YANG module",
   description:
-    "Validate JSON instance data against a YANG module. Exit 0 when valid, 1 when invalid, and 2 for usage or a module that does not parse.",
+    "Validate JSON or flat text instance data against a YANG module. Exit 0 when valid, 1 when invalid, and 2 for usage or a module that does not parse.",
   positionals: [
     { name: "<file.yang>", help: "Path to the .yang module." },
     {
-      name: "[data.json|-]",
-      help: "JSON instance. A file path, '-' to read stdin, or omit to read JSON from stdin. Default: stdin."
+      name: "[data-file|-]",
+      help: "Instance file path. Use '-' or omit to read the selected input format from stdin. Default: stdin."
     }
   ],
   options: [
@@ -176,6 +177,16 @@ const validateCommand: CliCommand<ValidateState> = {
       help: "The native data is already canonical (lists as arrays, no dotted keys or other normalization left): check that strictly and validate it as written, without a projected copy. A failed check exits 1 with only its errors. Needs --native-json. Default: off.",
       apply(state) {
         state.canonical = true;
+      }
+    },
+    {
+      name: "--input-format",
+      metavar: "flat",
+      takesValue: true,
+      help: "Read dotted YANG path=JSON value assignments. Default: JSON.",
+      apply(state, value) {
+        if (value !== "flat") throw new CliUsageError("--input-format must be flat");
+        state.flat = true;
       }
     },
     {
@@ -407,6 +418,7 @@ export function parseValidateArgs(rest: string[]): ValidateCliArgs {
     anydataModulePaths: [],
     anydataValidation: "off",
     format: "text",
+    flat: false,
     features: null,
     nativeJson: false,
     canonical: false,
@@ -416,6 +428,9 @@ export function parseValidateArgs(rest: string[]): ValidateCliArgs {
     contextFile: undefined
   };
   const positional = collectPositionals(validateCommand, rest, state);
+  if (state.flat && (state.nativeJson || state.canonical || state.rpc !== undefined || state.action !== undefined)) {
+    throw new CliUsageError("--input-format flat applies to datastore data and uses RFC 7951 values");
+  }
   if (state.rpc !== undefined && state.action !== undefined) {
     throw new CliUsageError("--rpc and --action are mutually exclusive");
   }

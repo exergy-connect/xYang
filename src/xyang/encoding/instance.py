@@ -846,3 +846,131 @@ __all__ = [
     "project_instance",
     "remap_pointer",
 ]
+
+
+class FlatInputError(ValueError):
+    def __init__(self, line: int, path: str, code: str, message: str):
+        super().__init__(f"line {line}: {path}: {message}")
+        self.issue = {"line": line, "path": path, "code": code, "message": message}
+
+
+def _flat_key(walk: _Walk, leaf: YangStatement, token: str) -> Any:
+    name = getattr(walk.unwrap(leaf.type), "name", None)
+    if name in _INTEGER_KEY:
+        if len(token) > 21 or not _INT_TEXT.fullmatch(token) or str(int(token)) != token:
+            raise ValueError("integer list key must be in canonical decimal form")
+        return token if name in ("int64", "uint64") else int(token)
+    if name == "boolean":
+        if token not in ("true", "false"):
+            raise ValueError("boolean list key must be true or false")
+        return token == "true"
+    if name in ("string", "enumeration", "identityref"):
+        return token
+    raise ValueError(f"unsupported flat list key type {name!r}")
+
+
+def _invalid_json_constant(value: str) -> None:
+    raise ValueError(f"{value} is not a JSON value")
+
+
+def _flat_assignments(text: str) -> Iterator[tuple[int, str, Any]]:
+    import json
+
+    for line, assignment in enumerate(text.split("\n"), 1):
+        if not assignment.strip():
+            continue
+        path, separator, raw = assignment.partition("=")
+        if not separator or any(not part or any(ord(c) < 32 for c in part) for part in path.split(".")):
+            raise FlatInputError(line, path, "flat-syntax", "expected a dotted path followed by = and a JSON value")
+
+        def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            obj: dict[str, Any] = {}
+            for key, item in pairs:
+                if key in obj:
+                    raise FlatInputError(line, path, "flat-duplicate", "duplicate member in grouped assignment")
+                obj[key] = item
+            return obj
+
+        try:
+            value = json.loads(raw, parse_constant=_invalid_json_constant, object_pairs_hook=unique_object)
+        except FlatInputError:
+            raise
+        except (ValueError, RecursionError) as exc:
+            raise FlatInputError(line, path, "flat-syntax", "invalid JSON value") from exc
+
+        if not isinstance(value, dict):
+            yield line, path, value
+            continue
+        if not value:
+            raise FlatInputError(line, path, "flat-path", "grouped assignment requires at least one child field")
+        for key, item in value.items():
+            if not key or any(c in ".=" or ord(c) < 32 for c in key) or isinstance(item, dict):
+                raise FlatInputError(line, path, "flat-path", "grouped fields must be direct leaves or leaf-lists")
+            yield line, f"{path}.{key}", item
+
+
+def decode_flat(text: str, module: YangModule) -> tuple[dict, dict[str, int]]:
+    """Decode dotted assignments to RFC-style instance data and source lines."""
+    walk = _Walk(module, module.name, False)
+    root: dict = {}
+    lines: dict[str, int] = {}
+    indexes: dict[tuple[str, str], int] = {}
+    for line, path, value in _flat_assignments(text):
+        parts = path.split(".")
+        schema: Any = module
+        obj = root
+        pointer = ""
+        walk.parent_module = module.name
+        i = 0
+        while i < len(parts):
+            token = parts[i]
+            hits = walk.resolve(token, schema, at_root=i == 0)
+            if len(hits) != 1:
+                code = "unknown-field" if not hits else "ambiguous-name"
+                raise FlatInputError(line, path, code, f"cannot resolve schema member {token!r}")
+            stmt = hits[0]
+            name = next(iter(member_keys_cached(stmt, walk.parent_module)))
+            pointer = _join(pointer, name)
+            lines.setdefault(pointer, line)
+            walk.parent_module = defining_module_name(stmt, walk.parent_module)
+            i += 1
+            if isinstance(stmt, YangListStmt):
+                keys = _key_names(stmt)
+                if len(keys) != 1 or i + 1 >= len(parts):
+                    raise FlatInputError(line, path, "flat-path", "expected a single-key list, a key and a child field")
+                leaf = walk.find_named(stmt, keys[0])
+                if leaf is None:
+                    raise FlatInputError(line, path, "flat-path", "cannot resolve the list key leaf")
+                key_name = next(iter(member_keys_cached(leaf, walk.parent_module)))
+                key = parts[i]
+                rows = obj.setdefault(name, [])
+                index = indexes.get((pointer, key))
+                if index is None:
+                    try:
+                        key_value = _flat_key(walk, leaf, key)
+                    except ValueError as exc:
+                        raise FlatInputError(line, path, "flat-key", str(exc)) from exc
+                    index = indexes[pointer, key] = len(rows)
+                    rows.append({key_name: key_value})
+                pointer = _join(pointer, str(index))
+                lines.setdefault(pointer, line)
+                lines.setdefault(_join(pointer, key_name), line)
+                obj = rows[index]
+                i += 1
+            elif isinstance(stmt, YangContainerStmt) and i < len(parts):
+                obj = obj.setdefault(name, {})
+            elif isinstance(stmt, (YangLeafStmt, YangLeafListStmt)) and i == len(parts):
+                if name in obj:
+                    raise FlatInputError(line, path, "flat-duplicate", "field already assigned (list keys come from the path)")
+                obj[name] = value
+            else:
+                raise FlatInputError(line, path, "flat-path", "path must end at a leaf or leaf-list")
+            schema = stmt
+    return root, lines
+
+
+def flat_source_line(lines: dict[str, int], pointer: str) -> int | None:
+    """Use the closest source path for missing children and leaf-list items."""
+    while pointer and pointer not in lines:
+        pointer = pointer.rpartition("/")[0]
+    return lines.get(pointer)

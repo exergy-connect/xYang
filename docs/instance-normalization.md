@@ -7,6 +7,31 @@ JSON and YAML input; they do not modify the caller's input object.
 
 Python, TypeScript, and Zig support the normalization rules described here.
 
+## Mandatory leaves by default
+
+Add `xt:mandatory-by-default true;` to a module, container, or list to make
+descendant leaves mandatory, including leaves introduced by `uses`. A nested
+container or list can use `xt:mandatory-by-default false;` to disable the
+default for its subtree. List keys and collection cardinality follow the
+ordinary YANG rules.
+
+```yang
+import xyang-transform { prefix xt; }
+xt:mandatory-by-default true;
+
+list logical-cpu {
+  key "id";
+  leaf id { type uint32; }
+  leaf running { type boolean; }
+  leaf label { type string; mandatory false; }
+}
+```
+
+Use `mandatory false;` for optional leaves, including leaves with an explicit
+`default`. xYang validates implied requirements like ordinary mandatory leaves
+and includes them in JSON Schema's `required` arrays. YANG tools need support
+for the extension to enforce the implied requirements from the YANG source.
+
 ## Expand dotted keys
 
 Import `xyang-transform` and enable the setting **once at module level**:

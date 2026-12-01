@@ -673,6 +673,8 @@ class StatementParsers:
         parent = context.current_parent
         if isinstance(parent, (YangLeafStmt, YangAnydataStmt, YangAnyxmlStmt)):
             parent.mandatory = value
+            if isinstance(parent, YangLeafStmt):
+                parent.mandatory_opt_out = not value
         tokens.consume_if_type(YangTokenType.SEMICOLON)
     
     def parse_default_value_tokens(self, tokens: TokenStream) -> str:

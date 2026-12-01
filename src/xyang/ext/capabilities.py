@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, Optional, Protocol, TYPE_CHECKING
 
 from ..ast import (
     YangChoiceStmt,
+    YangContainerStmt,
+    YangLeafStmt,
+    YangListStmt,
     YangExtensionInvocationStmt,
     YangStatement,
     YangStatementList,
 )
+
+from ..errors import YangSemanticError
 
 if TYPE_CHECKING:
     from ..module import YangModule
@@ -79,6 +85,41 @@ def get_extension_apply_callback(identity: ExtensionIdentity) -> Optional[Extens
     return _APPLY_CALLBACKS.get(identity)
 
 
+def _mandatory_default(owner: YangStatementList, inherited: bool, *, at_root: bool) -> bool:
+    options = [
+        stmt for stmt in owner.statements
+        if isinstance(stmt, YangExtensionInvocationStmt)
+        and stmt.resolved_module.name == "xyang-transform"
+        and stmt.resolved_extension.name == "mandatory-by-default"
+    ]
+    if not options:
+        return inherited
+    name = "xt:mandatory-by-default"
+    if not at_root and not isinstance(owner, (YangContainerStmt, YangListStmt)):
+        raise YangSemanticError(f"{name} is allowed only on a module, container, or list")
+    if len(options) > 1:
+        raise YangSemanticError(f"duplicate {name}")
+    option = options[0]
+    if option.argument not in ("true", "false") or option.statements:
+        raise YangSemanticError(f"{name} requires true or false and no body")
+    return option.argument == "true"
+
+
+def _require_child_leaves(owner: YangStatementList, children: list[YangStatement]) -> None:
+    keys = (owner.key or "").split() if isinstance(owner, YangListStmt) else []
+    for i, child in enumerate(children):
+        if not isinstance(child, YangLeafStmt) or child.mandatory_opt_out or child.name in keys:
+            continue
+        if child.default is not None:
+            raise YangSemanticError(
+                f"xt:mandatory-by-default: leaf '{child.name}' with a default must opt out with mandatory false"
+            )
+        if not child.mandatory:
+            required = copy(child)
+            required.mandatory = True
+            children[i] = required
+
+
 def apply_extension_invocations(module: "YangModule", *, export_view: bool = False) -> None:
     """Walk the schema tree and apply callbacks via ``resolved_extension.apply(...)``.
 
@@ -94,7 +135,8 @@ def apply_extension_invocations(module: "YangModule", *, export_view: bool = Fal
         set_export_view,
     )
 
-    def walk(owner: YangStatementList, *, at_root: bool) -> None:
+    def walk(owner: YangStatementList, inherited: bool, *, at_root: bool) -> None:
+        mandatory = _mandatory_default(owner, inherited, at_root=at_root)
         out: list[YangStatement] = []
         kept_extensions = 0
         for stmt in owner.statements:
@@ -117,17 +159,19 @@ def apply_extension_invocations(module: "YangModule", *, export_view: bool = Fal
                 continue
             if isinstance(cur, YangChoiceStmt):
                 for case in cur.cases:
-                    walk(case, at_root=False)
+                    walk(case, mandatory, at_root=False)
             if hasattr(cur, "statements"):
-                walk(cur, at_root=False)  # type: ignore[arg-type]
+                walk(cur, mandatory, at_root=False)  # type: ignore[arg-type]
             if at_root and isinstance(cur, YangExtensionInvocationStmt):
                 kept_extensions += 1
             out.append(cur)
+        if mandatory:
+            _require_child_leaves(owner, out)
         owner.statements = out
 
     token = set_export_view(export_view)
     try:
-        walk(module, at_root=True)
+        walk(module, False, at_root=True)
     finally:
         reset_export_view(token)
 

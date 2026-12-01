@@ -584,7 +584,7 @@ pub const Walk = struct {
         return value;
     }
 
-    fn resolve(self: *Walk, key: []const u8, schema: ?*const Statement, at_root: bool) Error![]const *const Statement {
+    fn resolve(self: *Walk, key: []const u8, schema: ?*const Statement, at_root: bool) error{OutOfMemory}![]const *const Statement {
         const children = try self.dataNodes(schema);
         var hits: std.ArrayList(*const Statement) = .empty;
         if (self.native) {
@@ -601,7 +601,7 @@ pub const Walk = struct {
     }
 
     /// The `children` named `key[colon + 1 ..]` whose defining module is `key[0..colon]`.
-    fn byQualifiedName(self: *Walk, key: []const u8, colon: usize, children: []const *const Statement) Error![]const *const Statement {
+    fn byQualifiedName(self: *Walk, key: []const u8, colon: usize, children: []const *const Statement) error{OutOfMemory}![]const *const Statement {
         const mod = key[0..colon];
         const local = key[colon + 1 ..];
         if (mod.len == 0 or local.len == 0) return &.{};
@@ -1123,4 +1123,178 @@ pub fn remapPointer(a: Allocator, pointer: []const u8, map: *const PointerMap) e
         }
     }
     return pointer;
+}
+
+pub const FlatLines = std.StringHashMapUnmanaged(usize);
+
+fn recordFlatLine(a: Allocator, lines: *FlatLines, pointer: []const u8, line: usize) error{OutOfMemory}!void {
+    const entry = try lines.getOrPut(a, pointer);
+    if (!entry.found_existing) entry.value_ptr.* = line;
+}
+
+pub fn flatSourceLine(lines: FlatLines, pointer: []const u8) ?usize {
+    var path = pointer;
+    while (path.len != 0) {
+        if (lines.get(path)) |line| return line;
+        path = path[0 .. std.mem.lastIndexOfScalar(u8, path, '/') orelse return null];
+    }
+    return null;
+}
+
+pub const FlatInputIssue = struct {
+    line: usize,
+    path: []const u8,
+    code: []const u8,
+    message: []const u8,
+};
+
+pub const FlatInput = union(enum) {
+    decoded: struct { data: Val, lines: FlatLines },
+    invalid: FlatInputIssue,
+};
+
+const FlatList = struct {
+    parent: *jv.Object,
+    name: []const u8,
+    entries: std.StringHashMapUnmanaged(usize) = .empty,
+    rows: std.ArrayList(Val) = .empty,
+};
+
+fn flatIssue(line: usize, path: []const u8, code: []const u8, message: []const u8) FlatInput {
+    return .{ .invalid = .{ .line = line, .path = path, .code = code, .message = message } };
+}
+
+fn flatObject(a: Allocator) error{OutOfMemory}!*jv.Object {
+    const obj = try a.create(jv.Object);
+    obj.* = .empty;
+    return obj;
+}
+
+fn flatKey(walk: *Walk, leaf: *const Statement, token: []const u8, message: *[]const u8) ?Val {
+    const name = if (Walk.leafType(leaf)) |t| walk.unwrap(t).name else "";
+    if (registry.isIntegerName(name)) {
+        message.* = "integer list key must be in canonical decimal form";
+        if (token.len > 21 or !isIntText(token)) return null;
+        const digits = if (token[0] == '-') token[1..] else token;
+        if (digits[0] == '0' and !std.mem.eql(u8, token, "0")) return null;
+        if (std.mem.eql(u8, name, registry.INT64) or std.mem.eql(u8, name, registry.UINT64)) return .{ .string = token };
+        return .{ .int = std.fmt.parseInt(i128, token, 10) catch return null };
+    }
+    if (std.mem.eql(u8, name, registry.BOOLEAN)) {
+        message.* = "boolean list key must be true or false";
+        return .{ .bool = boolFromText(token) orelse return null };
+    }
+    if (std.mem.eql(u8, name, registry.STRING) or std.mem.eql(u8, name, registry.ENUMERATION) or
+        std.mem.eql(u8, name, registry.IDENTITYREF)) return .{ .string = token };
+    message.* = "unsupported flat list key type";
+    return null;
+}
+
+/// Decode dotted assignments before ordinary RFC 7951 validation.
+pub fn decodeFlat(a: Allocator, module: *Module, text: []const u8) error{OutOfMemory}!FlatInput {
+    var keys: rfc7951.MemberKeys = .{ .a = a, .parent_module = module.name };
+    var checker: type_checker.TypeChecker = .{ .a = a, .root = module };
+    var walk: Walk = .{ .a = a, .module = module, .native = false, .keys = &keys, .checker = &checker };
+    const root = try flatObject(a);
+    var lines: FlatLines = .empty;
+    var lists: std.StringHashMapUnmanaged(FlatList) = .empty;
+    var assignments = std.mem.splitScalar(u8, text, '\n');
+    var line: usize = 0;
+    while (assignments.next()) |assignment| {
+        line += 1;
+        if (std.mem.trim(u8, assignment, &std.ascii.whitespace).len == 0) continue;
+        const syntax = "expected a dotted path followed by = and a JSON value";
+        const separator = std.mem.indexOfScalar(u8, assignment, '=') orelse return flatIssue(line, assignment, "flat-syntax", syntax);
+        const prefix = assignment[0..separator];
+        var check = std.mem.splitScalar(u8, prefix, '.');
+        while (check.next()) |part| {
+            if (part.len == 0) return flatIssue(line, prefix, "flat-syntax", syntax);
+            for (part) |c| if (c < 32) return flatIssue(line, prefix, "flat-syntax", syntax);
+        }
+        var message: []const u8 = "";
+        const raw = assignment[separator + 1 ..];
+        const parsed = jv.parseNormalized(a, .{
+            .bytes = raw,
+            .profile = .{ .no_duplicate_keys = std.mem.startsWith(u8, std.mem.trimStart(u8, raw, &std.ascii.whitespace), "{") },
+        }, &message) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                if (std.mem.endsWith(u8, message, "duplicate key violates no_duplicate_keys profile"))
+                    return flatIssue(line, prefix, "flat-duplicate", "duplicate member in grouped assignment");
+                return flatIssue(line, prefix, "flat-syntax", "invalid JSON value");
+            },
+        };
+        const fields = if (parsed == .object) parsed.object else null;
+        const count = if (fields) |obj| obj.count() else 1;
+        if (count == 0)
+            return flatIssue(line, prefix, "flat-path", "grouped assignment requires at least one child field");
+        for (0..count) |field_index| {
+            const value = if (fields) |obj| obj.values()[field_index] else parsed;
+            const path = if (fields) |obj| grouped: {
+                const key = obj.keys()[field_index];
+                if (key.len == 0 or std.mem.findAny(u8, key, ".=") != null or value == .object)
+                    return flatIssue(line, prefix, "flat-path", "grouped fields must be direct leaves or leaf-lists");
+                for (key) |c| if (c < 32)
+                    return flatIssue(line, prefix, "flat-path", "grouped fields must be direct leaves or leaf-lists");
+                break :grouped try a.print("{s}.{s}", .{ prefix, key });
+            } else prefix;
+            var parts = std.mem.splitScalar(u8, path, '.');
+            var schema: ?*const Statement = null;
+            var object = root;
+            var pointer: []const u8 = "";
+            keys.parent_module = module.name;
+            while (parts.next()) |token| {
+                const hits = try walk.resolve(token, schema, schema == null);
+                if (hits.len != 1) return flatIssue(line, path, if (hits.len == 0) "unknown-field" else "ambiguous-name", try a.print("cannot resolve schema member '{s}'", .{token}));
+                const stmt = hits[0];
+                const name = (try keys.key(stmt)).?;
+                pointer = try join(a, pointer, name);
+                try recordFlatLine(a, &lines, pointer, line);
+                keys.parent_module = rfc7951.definingModuleName(stmt, keys.parent_module);
+                switch (stmt.kind()) {
+                    .list => {
+                        const key_names = try walk.keyNames(stmt);
+                        const key = parts.next();
+                        if (key_names.len != 1 or key == null or parts.peek() == null)
+                            return flatIssue(line, path, "flat-path", "expected a single-key list, a key and a child field");
+                        const leaf = (try walk.findNamed(stmt, key_names[0])) orelse
+                            return flatIssue(line, path, "flat-path", "cannot resolve the list key leaf");
+                        const key_name = (try keys.key(leaf)).?;
+                        const found = try lists.getOrPut(a, pointer);
+                        if (!found.found_existing) found.value_ptr.* = .{ .parent = object, .name = name };
+                        const list = found.value_ptr;
+                        const entry = try list.entries.getOrPut(a, key.?);
+                        if (!entry.found_existing) {
+                            const key_value = flatKey(&walk, leaf, key.?, &message) orelse
+                                return flatIssue(line, path, "flat-key", message);
+                            const row = try flatObject(a);
+                            try row.put(a, key_name, key_value);
+                            entry.value_ptr.* = list.rows.items.len;
+                            try list.rows.append(a, .{ .object = row });
+                        }
+                        const index = entry.value_ptr.*;
+                        pointer = try join(a, pointer, try a.print("{d}", .{index}));
+                        try recordFlatLine(a, &lines, pointer, line);
+                        try recordFlatLine(a, &lines, try join(a, pointer, key_name), line);
+                        object = list.rows.items[index].object;
+                    },
+                    .container => if (parts.peek() != null) {
+                        const field = try object.getOrPut(a, name);
+                        if (!field.found_existing) field.value_ptr.* = .{ .object = try flatObject(a) };
+                        object = field.value_ptr.object;
+                    } else return flatIssue(line, path, "flat-path", "path must end at a leaf or leaf-list"),
+                    .leaf, .leaf_list => if (parts.peek() == null) {
+                        const field = try object.getOrPut(a, name);
+                        if (field.found_existing) return flatIssue(line, path, "flat-duplicate", "field already assigned (list keys come from the path)");
+                        field.value_ptr.* = value;
+                    } else return flatIssue(line, path, "flat-path", "path must end at a leaf or leaf-list"),
+                    else => return flatIssue(line, path, "flat-path", "path must end at a leaf or leaf-list"),
+                }
+                schema = stmt;
+            }
+        }
+    }
+    var list_iter = lists.valueIterator();
+    while (list_iter.next()) |list| try list.parent.put(a, list.name, .{ .array = list.rows.items });
+    return .{ .decoded = .{ .data = .{ .object = root }, .lines = lines } };
 }

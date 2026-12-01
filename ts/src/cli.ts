@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
+import { decodeFlat, FlatInputError, flatSourceLine } from "./encoding/instance";
 import { AnydataValidationMode } from "./ext/anydata_validation";
 import { parseYangFile, YangParser } from "./parser";
 import { ValidatorExtension } from "./validator/validator-extension";
@@ -46,7 +47,7 @@ function writeJsonWarnings(warnings: ValidationIssue[]): void {
 }
 
 function runValidate(rest: string[]): number {
-  const { includePaths, positional, anydataValidation, anydataModulePaths, format, features, nativeJson, canonical, rpc, action, output, contextFile, allowJsonld, allowJsonSchema } =
+  const { includePaths, positional, anydataValidation, anydataModulePaths, format, flat, features, nativeJson, canonical, rpc, action, output, contextFile, allowJsonld, allowJsonSchema } =
     parseValidateArgs(rest);
   const yangFile = positional[0];
   if (!yangFile) {
@@ -96,16 +97,44 @@ function runValidate(rest: string[]): number {
     validator.enableExtension(ValidatorExtension.ANYDATA_VALIDATION, { modules, mode });
   }
 
-  let data: unknown;
+  let raw: string;
   const dataArg = positional[1];
   if (dataArg && dataArg !== "-") {
     if (!existsSync(dataArg)) {
       throw new Error(`file not found: ${dataArg}`);
     }
-    data = JSON.parse(readFileSync(dataArg, "utf-8"));
+    raw = readFileSync(dataArg, "utf-8");
   } else {
-    data = JSON.parse(readFileSync(0, "utf-8"));
+    raw = readFileSync(0, "utf-8");
   }
+  if (flat) {
+    type FlatIssue = { path: string; code: string; message: string; line?: number };
+    let report: { valid: boolean; errors: FlatIssue[] };
+    const printIssue = (issue: FlatIssue) =>
+      `${issue.line === undefined ? "" : `line ${issue.line}: `}${issue.path}: ${issue.message}`;
+    try {
+      const { data, lines } = decodeFlat(raw, module);
+      const detailed = validator.validateDetailed(data, { allowJsonld, allowJsonSchema });
+      const locate = ({ path, code, message }: ValidationIssue): FlatIssue =>
+        ({ path, code, message, line: flatSourceLine(lines, path) });
+      report = { valid: detailed.valid, errors: detailed.errors.map(locate) };
+      for (const warning of detailed.warnings) process.stderr.write(`Warning: ${printIssue(locate(warning))}\n`);
+    } catch (error) {
+      if (!(error instanceof FlatInputError)) throw error;
+      const { line, path, code, message } = error;
+      report = { valid: false, errors: [{ line, path, code, message }] };
+    }
+    if (format === "json") {
+      process.stdout.write(`${JSON.stringify(report)}\n`);
+    } else if (report.valid) {
+      process.stdout.write("Valid.\n");
+    } else {
+      process.stderr.write("Validation failed:\n");
+      for (const issue of report.errors) process.stderr.write(`  ${printIssue(issue)}\n`);
+    }
+    return report.valid ? 0 : 1;
+  }
+  const data: unknown = JSON.parse(raw);
   if (format === "json") {
     const detailed = validator.validateDetailed(data, { nativeJson, canonical, allowJsonld, allowJsonSchema, ...operation });
     writeJsonWarnings(detailed.warnings);
