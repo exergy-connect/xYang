@@ -9,6 +9,11 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+### Added
+
+- Validate flat `path=value` reports with `validate --input-format flat`, including grouped leaf assignments and line-numbered diagnostics.
+- Use `xt:mandatory-by-default` to require descendant leaves with explicit opt-outs. JSON Schema export records those requirements in `required`.
+
 ## [1.0.9] — 2026-11-21
 
 ### Added

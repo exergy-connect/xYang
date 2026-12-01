@@ -101,6 +101,7 @@ interface YangStatementFields {
   reference?: string;
   units?: string;
   mandatory?: boolean;
+  mandatory_opt_out?: boolean;
   default?: unknown;
   defaults?: unknown[];
   key?: string;

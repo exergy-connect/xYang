@@ -344,6 +344,7 @@ class YangLeafStmt(YangStatementWithMust, YangStatementWithWhen):
     type: Optional[YangTypeStmt] = None
     mandatory: bool = False
     default: Optional[Any] = None
+    mandatory_opt_out: bool = False
 
 
 @dataclass

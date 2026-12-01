@@ -634,8 +634,9 @@ function parseLeaf(name: string, schema: Record<string, unknown>, defs: Record<s
     type: typeShape,
     statements: musts
   });
-  if (xy.mandatory === true) {
-    out.mandatory = true;
+  if (typeof xy.mandatory === "boolean") {
+    out.mandatory = xy.mandatory;
+    if (!xy.mandatory) out.mandatory_opt_out = true;
   }
   out.description = descriptionOrEmpty(schema.description);
   if (schema.default !== undefined) {

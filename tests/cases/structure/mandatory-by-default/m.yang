@@ -1,0 +1,33 @@
+module m {
+  yang-version 1.1;
+  namespace "urn:m";
+  prefix m;
+  import xyang-transform { prefix xt; }
+
+  xt:mandatory-by-default true;
+  leaf version { type uint8; }
+  container top {
+    leaf name { type string; }
+    leaf optional { type boolean; mandatory false; default false; }
+    container frequency {
+      leaf base { type uint32; mandatory false; }
+    }
+    container optional-tree {
+      xt:mandatory-by-default false;
+      container nested {
+        leaf note { type string; }
+      }
+    }
+    list item {
+      key id;
+      leaf id { type uint8; }
+      uses item-body {
+        refine spare { mandatory false; }
+      }
+    }
+  }
+  grouping item-body {
+    leaf enabled { type boolean; }
+    leaf spare { type string; }
+  }
+}

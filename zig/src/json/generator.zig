@@ -802,7 +802,7 @@ const XyangOpts = struct {
     musts: []const *ast.MustStmt = &.{},
     when: ?*const ast.WhenStmt = null,
     presence: ?[]const u8 = null,
-    mandatory: bool = false,
+    mandatory: ?bool = null,
     config: ?bool = null,
     if_features: []const []const u8 = &.{},
     units: []const u8 = "",
@@ -816,7 +816,7 @@ fn buildXyang(a: Allocator, node_type: []const u8, o: XyangOpts) Error!*Object {
     if (o.musts.len > 0) try out.put(a, K.xy.MUST, try mustList(a, o.musts));
     if (o.when) |w| if (w.expression.len > 0) try out.put(a, K.xy.WHEN, try whenToJson(a, w));
     if (o.presence) |p| if (p.len > 0) try out.put(a, K.xy.PRESENCE, str(p));
-    if (o.mandatory) try out.put(a, K.xy.MANDATORY, .{ .bool = true });
+    if (o.mandatory) |m| try out.put(a, K.xy.MANDATORY, .{ .bool = m });
     if (o.config) |c| try out.put(a, K.xy.CONFIG, .{ .bool = c });
     if (o.if_features.len > 0) try out.put(a, K.xy.IF_FEATURES, try strList(a, o.if_features));
     if (o.units.len > 0) try out.put(a, K.xy.UNITS, str(o.units));
@@ -1154,7 +1154,7 @@ fn leafToProperty(g: *Gen, s: *Statement, names: *const Names, module: *Module, 
     const opts: XyangOpts = .{
         .musts = s.must_statements.items,
         .when = s.when,
-        .mandatory = d.mandatory,
+        .mandatory = if (d.mandatory or d.mandatory_opt_out) d.mandatory else null,
         .if_features = s.if_features.items,
         .units = s.units,
         .config = s.config,
@@ -1204,7 +1204,7 @@ fn anyToProperty(g: *Gen, s: *Statement, names: *const Names, module: *Module) E
     const xy = try buildXyang(a, if (s.kind() == .anydata) K.types.ANYDATA else K.types.ANYXML, .{
         .musts = s.must_statements.items,
         .when = s.when,
-        .mandatory = mandatory,
+        .mandatory = if (mandatory) true else null,
         .if_features = s.if_features.items,
     });
     try out.put(a, K.X_YANG, objVal(xy));
@@ -1564,10 +1564,13 @@ fn generateFull(a: Allocator, module: *Module, diag: *errors.Diagnostic, options
     expanded = schema_module.statements.items;
 
     const properties = try newObject(a);
+    var required: std.ArrayList(Val) = .empty;
     for (expanded) |s| {
         if (s.name.len == 0) continue;
         const prop = try statementToProperty(&g, s, &names, schema_module, .{ .module = schema_module }) orelse continue;
-        try properties.put(a, try propertyKey(a, s, module), prop);
+        const key = try propertyKey(a, s, module);
+        try properties.put(a, key, prop);
+        if (mandatorySchemaChild(s)) try required.append(a, str(key));
     }
 
     const defs = try newObject(a);
@@ -1610,6 +1613,7 @@ fn generateFull(a: Allocator, module: *Module, diag: *errors.Diagnostic, options
     try root.put(a, K.X_YANG, objVal(root_xy));
     try root.put(a, K.TYPE, str("object"));
     try root.put(a, K.PROPERTIES, objVal(properties));
+    if (required.items.len > 0) try root.put(a, K.REQUIRED, .{ .array = required.items });
     try root.put(a, K.ADDITIONAL_PROPERTIES, .{ .bool = false });
     if (defs.count() > 0) try root.put(a, K.DEFS, objVal(defs));
     if (options.schema_id) |id| try root.put(a, K.ID, str(id));

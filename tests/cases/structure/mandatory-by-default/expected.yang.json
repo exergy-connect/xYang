@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:m",
+  "x-yang": {
+    "module": "m",
+    "yang-version": "1.1",
+    "namespace": "urn:m",
+    "prefix": "m",
+    "organization": "",
+    "contact": "",
+    "imports": {
+      "xt": {
+        "module": "xyang-transform",
+        "namespace": "https://exergy-connect.com/xyang/transform",
+        "prefix": "xt",
+        "extension": {
+          "mandatory-by-default": {
+            "argument": "enabled",
+            "description": "An inherited module, container, or list setting. When true,\n       descendant leaves are mandatory unless they explicitly specify\n       mandatory false or an inner scope disables the setting. List keys\n       are already required by the key statement."
+          }
+        }
+      }
+    },
+    "extensions": [
+      {
+        "name": "xt:mandatory-by-default",
+        "argument": "true"
+      }
+    ]
+  },
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "x-yang": {
+        "type": "leaf",
+        "mandatory": true
+      }
+    },
+    "top": {
+      "type": "object",
+      "x-yang": {
+        "type": "container"
+      },
+      "properties": {
+        "name": {
+          "type": "string",
+          "x-yang": {
+            "type": "leaf",
+            "mandatory": true
+          }
+        },
+        "optional": {
+          "type": "boolean",
+          "x-yang": {
+            "type": "leaf",
+            "mandatory": false
+          },
+          "default": false
+        },
+        "frequency": {
+          "type": "object",
+          "x-yang": {
+            "type": "container"
+          },
+          "properties": {
+            "base": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "x-yang": {
+                "type": "leaf",
+                "mandatory": false
+              }
+            }
+          },
+          "additionalProperties": false,
+          "patternProperties": {
+            "^@[A-Za-z]+$": true,
+            "^\\$[A-Za-z]+$": true
+          }
+        },
+        "optional-tree": {
+          "type": "object",
+          "x-yang": {
+            "type": "container",
+            "extensions": [
+              {
+                "name": "xt:mandatory-by-default",
+                "argument": "false"
+              }
+            ]
+          },
+          "properties": {
+            "nested": {
+              "type": "object",
+              "x-yang": {
+                "type": "container"
+              },
+              "properties": {
+                "note": {
+                  "type": "string",
+                  "x-yang": {
+                    "type": "leaf"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "patternProperties": {
+                "^@[A-Za-z]+$": true,
+                "^\\$[A-Za-z]+$": true
+              }
+            }
+          },
+          "additionalProperties": false,
+          "patternProperties": {
+            "^@[A-Za-z]+$": true,
+            "^\\$[A-Za-z]+$": true
+          }
+        },
+        "item": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255,
+                "x-yang": {
+                  "type": "leaf"
+                }
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-yang": {
+                  "type": "leaf",
+                  "mandatory": true
+                }
+              },
+              "spare": {
+                "type": "string",
+                "x-yang": {
+                  "type": "leaf",
+                  "mandatory": false
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "enabled"
+            ],
+            "patternProperties": {
+              "^@[A-Za-z]+$": true,
+              "^\\$[A-Za-z]+$": true
+            }
+          },
+          "x-yang": {
+            "type": "list",
+            "key": "id"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "patternProperties": {
+        "^@[A-Za-z]+$": true,
+        "^\\$[A-Za-z]+$": true
+      }
+    }
+  },
+  "required": [
+    "version"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^@[A-Za-z]+$": true,
+    "^\\$[A-Za-z]+$": true
+  }
+}

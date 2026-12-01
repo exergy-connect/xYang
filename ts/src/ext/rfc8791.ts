@@ -189,8 +189,38 @@ function applyRFC8791Invocation(stmt: YangStatement, contextModule: ModuleShape)
   return stmt;
 }
 
-function walkAndApply(owner: ModuleShape | YangStatement, contextModule: ModuleShape, atRoot: boolean): void {
+function mandatoryDefault(owner: ModuleShape | YangStatement, statements: YangStatement[], atRoot: boolean, inherited: boolean): boolean {
+  const options = statements.filter((stmt) =>
+    stmt.resolved_module_name === "xyang-transform" && stmt.resolved_extension_name === "mandatory-by-default"
+  );
+  if (!options.length) return inherited;
+  const name = "xt:mandatory-by-default";
+  const kind = owner instanceof YangStatement ? owner.keyword : undefined;
+  if (!atRoot && kind !== "container" && kind !== "list") {
+    throw new YangSemanticError(`${name} is allowed only on a module, container, or list`);
+  }
+  if (options.length > 1) throw new YangSemanticError(`duplicate ${name}`);
+  const option = options[0];
+  if ((option.argument !== "true" && option.argument !== "false") || option.statements.length) {
+    throw new YangSemanticError(`${name} requires true or false and no body`);
+  }
+  return option.argument === "true";
+}
+
+function requireChildLeaves(owner: ModuleShape | YangStatement, children: YangStatement[]): void {
+  const keys = owner instanceof YangStatement && owner.keyword === "list" ? (owner.key ?? "").trim().split(/\s+/) : [];
+  for (const [i, child] of children.entries()) {
+    if (child.keyword !== "leaf" || child.mandatory_opt_out || keys.includes(child.name ?? "")) continue;
+    if (child.default !== undefined) {
+      throw new YangSemanticError(`xt:mandatory-by-default: leaf '${child.name}' with a default must opt out with mandatory false`);
+    }
+    if (child.mandatory !== true) children[i] = new YangStatement({ ...child, mandatory: true });
+  }
+}
+
+function walkAndApply(owner: ModuleShape | YangStatement, contextModule: ModuleShape, atRoot: boolean, inherited: boolean): void {
   const statements = asStatements(owner.statements);
+  const mandatory = mandatoryDefault(owner, statements, atRoot, inherited);
   const out: YangStatement[] = [];
   let keptExtensions = 0;
   for (const statement of statements) {
@@ -223,12 +253,13 @@ function walkAndApply(owner: ModuleShape | YangStatement, contextModule: ModuleS
     if (!current) {
       continue;
     }
-    walkAndApply(current, contextModule, false);
+    walkAndApply(current, contextModule, false, mandatory);
     if (atRoot && invocation) {
       keptExtensions += 1;
     }
     out.push(current);
   }
+  if (mandatory) requireChildLeaves(owner, out);
   owner.statements = out;
 }
 
@@ -236,7 +267,7 @@ export function applyBuiltinExtensionInvocations(moduleData: ModuleShape, option
   const previous = exportView;
   exportView = options?.exportView === true;
   try {
-    walkAndApply(moduleData, moduleData, true);
+    walkAndApply(moduleData, moduleData, true, false);
   } finally {
     exportView = previous;
   }

@@ -1054,8 +1054,8 @@ function statementToSchemaBody(
       ...asRecord(leafSchema[YANG_SCHEMA_KEYS.xYang]),
       type: keyword
     }, module, typedefNames);
-    if (stmt.mandatory === true) {
-      xYang.mandatory = true;
+    if (stmt.mandatory === true || stmt.mandatory_opt_out) {
+      xYang.mandatory = stmt.mandatory === true;
     }
     if (typeName === YangTokenType.LEAFREF) {
       xYang.type = YangTokenType.LEAFREF;

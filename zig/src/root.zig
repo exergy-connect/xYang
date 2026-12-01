@@ -14,6 +14,7 @@ pub const identity_graph = @import("identity_graph.zig");
 pub const if_feature_eval = @import("if_feature_eval.zig");
 pub const capabilities = @import("ext/capabilities.zig");
 pub const schema_dump = @import("schema_dump.zig");
+pub const instance_encoding = @import("encoding/instance.zig");
 pub const json_value = @import("json_value.zig");
 pub const xsd_regex = @import("xsd_regex.zig");
 pub const type_registry = @import("types/registry.zig");

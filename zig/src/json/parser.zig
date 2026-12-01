@@ -842,7 +842,12 @@ fn convertLeaf(p: *Parse, name: []const u8, schema: *const Object, xy: *const Ob
             default = if (d == .bool) (if (d.bool) "true" else "false") else try a.print("{f}", .{jv.pyStr(d)});
         }
     };
-    const leaf = try newStatement(p, name, .{ .leaf = .{ .type = t, .mandatory = mandatoryOf(name, schema, xy, override), .default = default } });
+    const leaf = try newStatement(p, name, .{ .leaf = .{
+        .type = t,
+        .mandatory = mandatoryOf(name, schema, xy, override),
+        .default = default,
+        .mandatory_opt_out = if (xy.get(K.xy.MANDATORY)) |v| v == .bool and !v.bool else false,
+    } });
     leaf.description = try textField(p, prop, K.DESCRIPTION, "");
     leaf.must_statements = musts;
     leaf.when = try whenOf(p, xy);

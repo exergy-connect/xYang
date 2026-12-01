@@ -350,6 +350,7 @@ export class YangListStmt extends YangStatementWithWhen {
 }
 
 export class YangLeafStmt extends YangStatementWithWhen {
+  mandatory_opt_out?: boolean;
   must_statements: YangMustStmt[];
   type?: YangTypeStmt;
   mandatory: boolean;

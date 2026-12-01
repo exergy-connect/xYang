@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Validate flat `path=value` reports with `validate --input-format flat`, including grouped leaf assignments and line-numbered diagnostics. Python callers can use `YangValidator.validate_flat(text)`.
+- Use `xt:mandatory-by-default` to require descendant leaves with explicit opt-outs. JSON Schema export records those requirements in `required`.
+
 ### Changed
 
 - Zig caches leafref targets per validation, by path and by the node a relative path's leading `..` steps reach, for paths without predicates. Membership uses hash sets with the same matching as before (`1` matches `1.0`; `true` does not match `1`), and the path is formatted only for an error. On a 10,000-interface inventory with 1,000 LAGs, validation takes about 119 ms instead of 444 ms. Zig callers can proclaim with `Options.normalized_json_values` that each leafref value has its targets' JSON type; Debug builds check the proclamation and panic on a mismatch (#278).

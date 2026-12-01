@@ -422,7 +422,7 @@ pub const Data = union(Kind) {
         max_elements: Bound = null,
         unique: std.ArrayList([]const []const u8) = .empty,
     },
-    leaf: struct { type: ?*TypeStmt = null, mandatory: bool = false, default: ?[]const u8 = null },
+    leaf: struct { type: ?*TypeStmt = null, mandatory: bool = false, default: ?[]const u8 = null, mandatory_opt_out: bool = false },
     leaf_list: struct {
         type: ?*TypeStmt = null,
         min_elements: Bound = null,

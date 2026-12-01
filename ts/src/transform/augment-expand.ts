@@ -417,6 +417,7 @@ function applyDeviate(node: YangStatement, deviate: DeviateRecord): void {
     requireKind(node, "mandatory", ["leaf", "choice", "anydata", "anyxml"]);
     single(node, deviate, "mandatory", node.mandatory === true, true);
     node.mandatory = deviate.mandatory;
+    if (node.keyword === "leaf") node.mandatory_opt_out = !deviate.mandatory;
   }
   if (deviate.min_elements !== undefined) {
     requireKind(node, "min-elements", ["list", "leaf-list"]);

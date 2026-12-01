@@ -1225,6 +1225,8 @@ def _leaf_stmt_to_property(
         _with_description(out, stmt.description)
         _stamp_extensions(leaf_xyang, stmt.statements, typedef_names, module)
         out[JsonSchemaKey.X_YANG] = leaf_xyang
+    if stmt.mandatory_opt_out:
+        out[JsonSchemaKey.X_YANG][XYangKey.MANDATORY] = False
     if stmt.default is not None:
         yang_type = _leaf_yang_type_name(type_stmt, typedef_names, module)
         schema_type = out.get(JsonSchemaKey.TYPE)
@@ -1807,6 +1809,7 @@ def _generate_json_schema(module: YangModule, export: _IdentityExport) -> dict[s
     apply_extension_invocations(schema_module, export_view=True)
 
     properties: dict[str, Any] = {}
+    required: list[str] = []
     for stmt in schema_module.statements:
         if not getattr(stmt, "name", None):
             continue
@@ -1814,7 +1817,10 @@ def _generate_json_schema(module: YangModule, export: _IdentityExport) -> dict[s
             stmt, typedef_names, schema_module, parent=schema_module
         )
         if prop is not None:
-            properties[_property_key(stmt, module)] = prop
+            key = _property_key(stmt, module)
+            properties[key] = prop
+            if _mandatory_schema_child(stmt):
+                required.append(key)
 
     defs: dict[str, Any] = {}
     for name, typedef in schema_module.typedefs.items():
@@ -1863,6 +1869,8 @@ def _generate_json_schema(module: YangModule, export: _IdentityExport) -> dict[s
     root[JsonSchemaKey.X_YANG] = root_xyang
     root[JsonSchemaKey.TYPE] = "object"
     root[JsonSchemaKey.PROPERTIES] = properties
+    if required:
+        root[JsonSchemaKey.REQUIRED] = required
     root[JsonSchemaKey.ADDITIONAL_PROPERTIES] = False
     if defs:
         root[JsonSchemaKey.DEFS] = defs

@@ -115,7 +115,10 @@ pub fn applyRefineToNode(a: Allocator, s: *Statement, refine: *const Statement) 
         else => {},
     };
     if (rf.refined_mandatory) |rm| switch (s.data) {
-        .leaf => |*d| d.mandatory = rm,
+        .leaf => |*d| {
+            d.mandatory = rm;
+            d.mandatory_opt_out = !rm;
+        },
         .choice => |*d| d.mandatory = rm,
         else => {},
     };

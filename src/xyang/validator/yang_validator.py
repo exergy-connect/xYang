@@ -153,6 +153,29 @@ class YangValidator:
         warnings = [self._issue(e) for e in doc_errors if e.severity == Severity.WARNING]
         return {"valid": len(errors) == 0, "errors": errors, "warnings": warnings}
 
+    def validate_flat(
+        self,
+        text: str,
+        *,
+        allow_jsonld: bool = True,
+        allow_json_schema: bool = True,
+    ) -> dict[str, Any]:
+        """Validate flat path=value text and attach source line numbers to its issues."""
+        from ..encoding.instance import FlatInputError, decode_flat, flat_source_line
+
+        try:
+            data, lines = decode_flat(text, self.module)
+        except FlatInputError as exc:
+            return {"valid": False, "errors": [exc.issue], "warnings": []}
+        result = self.validate_detailed(
+            data, allow_jsonld=allow_jsonld, allow_json_schema=allow_json_schema,
+        )
+        for issue in (*result["errors"], *result["warnings"]):
+            line = flat_source_line(lines, issue["path"])
+            if line is not None:
+                issue["line"] = line
+        return result
+
     def _collect(
         self,
         data: dict[str, Any],
