@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.10] — 2026-12-01
+
 ### Added
 
 - Validate flat `path=value` reports with `validate --input-format flat`, including grouped leaf assignments and line-numbered diagnostics. Python callers can use `YangValidator.validate_flat(text)`.
@@ -580,7 +582,8 @@ First published release (`xyang` **0.1.0** on PyPI).
 - ✅ **Code refactoring**: Modular architecture with separated concerns for better maintainability
 - ✅ **Performance optimizations**: Expression caching, efficient context management, and optimized lookups
 
-[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.9...HEAD
+[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.10...HEAD
+[1.0.10]: https://github.com/exergy-connect/xYang/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/exergy-connect/xYang/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/exergy-connect/xYang/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/exergy-connect/xYang/compare/v1.0.6...v1.0.7
