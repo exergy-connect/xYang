@@ -82,7 +82,7 @@ jobs:
             target="${entry%% *}"
             name="${entry#* }"
             prefix="dist/obj-${name}"
-            zig build -Doptimize=ReleaseSafe -Dtarget="${target}" -Dcpu=baseline --prefix "${prefix}"
+            zig build cli -Doptimize=ReleaseSafe -Dtarget="${target}" -Dcpu=baseline --prefix "${prefix}"
             produced="${prefix}/bin/xyang-zig"
             if [[ "${name}" == *.exe ]]; then
               produced="${produced}.exe"

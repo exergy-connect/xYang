@@ -105,20 +105,20 @@ jobs:
           echo "build.zig.zon pins ${pinned}; toolchain is ${actual}"
           [ "${pinned}" = "${ZIG_VERSION}" ] && [ "${actual}" = "${ZIG_VERSION}" ]
 
-      - name: Build Zig CLI and conformance runner
+      - name: Build Zig CLI
         working-directory: zig
-        run: zig build -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl -Dcpu=baseline --prefix zig-out-benchmark
+        run: zig build cli -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl -Dcpu=baseline
 
       - name: Conformance cases
         working-directory: zig
-        run: zig-out-benchmark/bin/xyang-zig-conformance --cases ../tests/cases --pending conformance-pending.txt
+        run: zig-out/bin/xyang-zig conformance --cases ../tests/cases --pending conformance-pending.txt
 
       - name: Share the Zig CLI with benchmark smoke
         if: needs.changes.outputs.benchmark == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: zig-benchmark-cli
-          path: zig/zig-out-benchmark/bin/xyang-zig
+          path: zig/zig-out/bin/xyang-zig
           if-no-files-found: error
 
       - uses: actions/setup-node@v6
@@ -129,7 +129,6 @@ jobs:
         working-directory: zig
         run: |
           zig build wasm -Doptimize=ReleaseSmall
-          cp zig-out-benchmark/bin/xyang-zig zig-out/bin/xyang-zig
           node --test tests/wasm.test.mjs
 
   benchmark-smoke:
