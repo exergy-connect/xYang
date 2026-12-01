@@ -60,24 +60,23 @@ pub fn build(b: *std.Build) void {
         }),
     });
     exe.root_module.strip = optimize != .debug;
-    b.installArtifact(exe);
+    const install_cli = b.addInstallArtifact(exe, .{});
+    b.getInstallStep().dependOn(&install_cli.step);
+    b.step("cli", "Build and install xyang-zig").dependOn(&install_cli.step);
+
+    // Keep the legacy runner name for development scripts. Both installs
+    // take their binary from the same compile step.
+    const install_runner = b.addInstallArtifact(exe, .{
+        .dest_sub_path = b.fmt("xyang-zig-conformance{s}", .{target.result.exeFileExt()}),
+    });
+    b.getInstallStep().dependOn(&install_runner.step);
 
     const run_cmd = b.addRunArtifact(exe);
-    run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
     b.step("run", "Run xyang-zig").dependOn(&run_cmd.step);
 
-    const runner = b.addExecutable(.{
-        .name = "xyang-zig-conformance",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/conformance.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "xyang", .module = lib }},
-        }),
-    });
-    b.installArtifact(runner);
-    const run_conformance = b.addRunArtifact(runner);
+    const run_conformance = b.addRunArtifact(exe);
+    run_conformance.addArg("conformance");
     run_conformance.setCwd(b.path("."));
     run_conformance.addArgs(&.{ "--cases", "../tests/cases", "--pending", "conformance-pending.txt" });
     run_conformance.addPassthruArgs();

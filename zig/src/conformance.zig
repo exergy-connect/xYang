@@ -34,43 +34,34 @@ const Outcome = union(enum) {
 
 const PendingEntry = struct { phase: u8, line: usize, seen: bool = false };
 
-pub fn main(init: std.process.Init) !u8 {
-    const arena = init.arena.allocator();
-    const io = init.io;
-    const argv = try init.minimal.args.toSlice(arena);
-
-    var out_buf: [8192]u8 = undefined;
-    var out_w: std.Io.File.Writer = .init(.stdout(), io, &out_buf);
-    const out = &out_w.interface;
-    defer out.flush() catch {};
-
+pub fn run(arena: std.mem.Allocator, io: std.Io, args: []const []const u8, out: *std.Io.Writer) !u8 {
     var cases_dir: []const u8 = "../tests/cases";
     var pending_path: []const u8 = "conformance-pending.txt";
     var verbose = false;
-    var i: usize = 1;
-    while (i < argv.len) : (i += 1) {
-        const a: []const u8 = argv[i];
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a: []const u8 = args[i];
         if (std.mem.eql(u8, a, "--registry-snapshot")) {
             try xyang.dispatch_registry.writeParitySnapshot(out, arena);
             return 0;
-        } else if (std.mem.eql(u8, a, "--dump-case") and i + 1 < argv.len) {
-            return dumpCase(arena, io, cases_dir, argv[i + 1], out);
-        } else if (std.mem.eql(u8, a, "--reload-tree") and i + 1 < argv.len) {
-            return reloadTree(arena, io, argv[i + 1], out);
-        } else if (std.mem.eql(u8, a, "--regenerate") and i + 1 < argv.len) {
-            return regenerate(arena, io, argv[i + 1], out);
-        } else if (std.mem.eql(u8, a, "--validate-reloaded") and i + 2 < argv.len) {
-            return validateReloaded(arena, io, argv[i + 1], argv[i + 2], out);
-        } else if (std.mem.eql(u8, a, "--cases") and i + 1 < argv.len) {
+        } else if (std.mem.eql(u8, a, "--dump-case") and i + 1 < args.len) {
+            return dumpCase(arena, io, cases_dir, args[i + 1], out);
+        } else if (std.mem.eql(u8, a, "--reload-tree") and i + 1 < args.len) {
+            return reloadTree(arena, io, args[i + 1], out);
+        } else if (std.mem.eql(u8, a, "--regenerate") and i + 1 < args.len) {
+            return regenerate(arena, io, args[i + 1], out);
+        } else if (std.mem.eql(u8, a, "--validate-reloaded") and i + 2 < args.len) {
+            return validateReloaded(arena, io, args[i + 1], args[i + 2], out);
+        } else if (std.mem.eql(u8, a, "--cases") and i + 1 < args.len) {
             i += 1;
-            cases_dir = argv[i];
-        } else if (std.mem.eql(u8, a, "--pending") and i + 1 < argv.len) {
+            cases_dir = args[i];
+        } else if (std.mem.eql(u8, a, "--pending") and i + 1 < args.len) {
             i += 1;
-            pending_path = argv[i];
+            pending_path = args[i];
         } else if (std.mem.eql(u8, a, "-v") or std.mem.eql(u8, a, "--verbose")) {
             verbose = true;
         } else {
-            try out.print("usage: xyang-zig-conformance [--cases DIR] [--pending FILE] [-v] [--registry-snapshot] [--dump-case CASE] [--reload-tree FORM] [--regenerate FORM] [--validate-reloaded FORM DATA]\nunknown argument: {s}\n", .{a});
+            try out.print("usage: xyang-zig conformance [--cases DIR] [--pending FILE] [-v] [--registry-snapshot] [--dump-case CASE] [--reload-tree FORM] [--regenerate FORM] [--validate-reloaded FORM DATA]\nunknown argument: {s}\n", .{a});
             return 2;
         }
     }

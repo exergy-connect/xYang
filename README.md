@@ -78,9 +78,12 @@ Flags match `xyang`. `convert` writes `<stem>.yang.json` (or `-o PATH`); it does
 Build it from a checkout with Zig 0.17.1 (the version pinned in `zig/build.zig.zon`):
 
 ```bash
-cd zig && zig build -Doptimize=ReleaseSafe
+cd zig && zig build cli -Doptimize=ReleaseSafe
 ./zig-out/bin/xyang-zig --help
 ```
+
+For local iteration, `zig build run -- --help` runs the CLI directly.
+`zig build conformance` runs the shared cases with the same executable.
 
 An experimental [WebAssembly build](zig/wasm/README.md) embeds the same Zig
 validation core in browsers and Wasm hosts, loading canonical `.yang.json` models
