@@ -9,6 +9,8 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+## [1.0.10] — 2026-12-01
+
 ### Added
 
 - Validate flat `path=value` reports with `validate --input-format flat`, including grouped leaf assignments and line-numbered diagnostics.
@@ -347,7 +349,8 @@ Initial TypeScript implementation (`xyang-ts` CLI); not published to npm under t
 - XPath tokenizer, parser, and evaluator used by `must`, `when`, and leafref paths.
 - Browser bundle (`dist/index.umd.min.global.js`) and Vitest suite under `test/`.
 
-[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.9...HEAD
+[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.10...HEAD
+[1.0.10]: https://github.com/exergy-connect/xYang/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/exergy-connect/xYang/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/exergy-connect/xYang/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/exergy-connect/xYang/compare/v1.0.6...v1.0.7
