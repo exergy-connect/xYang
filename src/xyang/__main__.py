@@ -234,6 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  xyang validate -h\n"
             "  xyang validate --format json module.yang data.json\n"
             "  xyang validate module.yang data.yaml\n"
+            "  xyang validate module.yang profile.json catalog.json\n"
             "  xyang validate --rpc add-link module.yang rpc-input.json\n"
             "  xyang validate --rpc add-link --output --context state.json module.yang output.json\n"
             "  xyang validate --native-json --rpc add-link module.yang params.json\n"
@@ -243,12 +244,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate_parser.add_argument("yang_file", type=Path, help="Path to .yang file")
     validate_parser.add_argument(
-        "data_file",
+        "data_files",
         type=Path,
-        nargs="?",
-        default=None,
+        nargs="*",
+        metavar="data_file",
         help=(
-            "Path to instance data (.yaml/.yml need PyYAML). "
+            "Instance data files. Multiple JSON datastore files must have disjoint top-level members. "
+            "A single .yaml or .yml file needs PyYAML. "
             "'-' or omitted reads the selected input format from stdin. Default: stdin"
         ),
     )
@@ -447,6 +449,16 @@ def main() -> int:
             print(f"Error: file not found: {p}", file=sys.stderr)
             return 2
         flat = args.input_format == "flat"
+        data_files = args.data_files
+        data_path = data_files[0] if data_files else None
+        additional = data_files[1:]
+        if additional and (
+            flat or args.rpc is not None or args.action is not None
+            or Path("-") in data_files
+            or any(path.suffix.lower() in (".yaml", ".yml") for path in data_files)
+        ):
+            print("Error: multiple input files require named JSON datastore files", file=sys.stderr)
+            return 2
         if flat and (args.native_json or args.canonical or args.rpc is not None or args.action is not None):
             print("Error: --input-format flat applies to datastore data and uses RFC 7951 values", file=sys.stderr)
             return 2
@@ -499,8 +511,8 @@ def main() -> int:
                     mode=mode,
                 )
             if flat:
-                if args.data_file is not None and str(args.data_file) != "-":
-                    raw = args.data_file.read_text(encoding="utf-8")
+                if data_path is not None and data_path != Path("-"):
+                    raw = data_path.read_text(encoding="utf-8")
                 else:
                     raw = sys.stdin.read()
                 result = validator.validate_flat(
@@ -521,13 +533,30 @@ def main() -> int:
                 return 0 if result["valid"] else 1
 
             yaml_input = False
-            if args.data_file is not None and str(args.data_file) != "-":
-                data_path = Path(args.data_file)
+            if data_path is not None and data_path != Path("-"):
                 if not data_path.exists():
                     print(f"Error: file not found: {data_path}", file=sys.stderr)
                     return 2
                 yaml_input = data_path.suffix.lower() in (".yaml", ".yml")
                 data = _load_instance_data(data_path)
+                if additional:
+                    if not isinstance(data, dict):
+                        raise ValueError(f"{data_path}: expected an object")
+                    qualified = {
+                        name.split(":", 1)[1] for name in data
+                        if isinstance(name, str) and ":" in name
+                    }
+                    for extra_path in additional:
+                        fragment = _load_instance_data(extra_path)
+                        if not isinstance(fragment, dict):
+                            raise ValueError(f"{extra_path}: expected an object")
+                        for name, value in fragment.items():
+                            _, separator, local = name.partition(":") if isinstance(name, str) else ("", "", "")
+                            if name in data or (local in data if separator else name in qualified):
+                                raise ValueError(f"{extra_path}: duplicate top-level member {name!r}")
+                            data[name] = value
+                            if separator:
+                                qualified.add(local)
             else:
                 data = json.load(sys.stdin)
             native_json = args.native_json or yaml_input

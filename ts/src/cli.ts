@@ -134,7 +134,31 @@ function runValidate(rest: string[]): number {
     }
     return report.valid ? 0 : 1;
   }
-  const data: unknown = JSON.parse(raw);
+  let data: unknown = JSON.parse(raw);
+  const additionalDataFiles = positional.slice(2);
+  if (additionalDataFiles.length > 0) {
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+      throw new CliUsageError(`${dataArg}: expected an object`);
+    }
+    const members = new Map(Object.entries(data));
+    const qualified = new Set([...members.keys()].filter(name => name.includes(":")).map(name => name.slice(name.indexOf(":") + 1)));
+    for (const path of additionalDataFiles) {
+      const fragment: unknown = JSON.parse(readFileSync(path, "utf-8"));
+      if (fragment === null || typeof fragment !== "object" || Array.isArray(fragment)) {
+        throw new CliUsageError(`${path}: expected an object`);
+      }
+      for (const [name, value] of Object.entries(fragment)) {
+        const colon = name.indexOf(":");
+        const local = name.slice(colon + 1);
+        if (members.has(name) || (colon >= 0 ? members.has(local) : qualified.has(name))) {
+          throw new CliUsageError(`${path}: duplicate top-level member ${JSON.stringify(name)}`);
+        }
+        members.set(name, value);
+        if (colon >= 0) qualified.add(local);
+      }
+    }
+    data = Object.fromEntries(members);
+  }
   if (format === "json") {
     const detailed = validator.validateDetailed(data, { nativeJson, canonical, allowJsonld, allowJsonSchema, ...operation });
     writeJsonWarnings(detailed.warnings);

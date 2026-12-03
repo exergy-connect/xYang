@@ -74,7 +74,7 @@ pub const COMMANDS = [_]Command{
             "                      [--context FILE]\n" ++
             "                      [--features JSON] [--anydata-validation {off,complete,candidate}]\n" ++
             "                      [--anydata-module PATH]\n" ++
-            "                      yang_file [data_file]\n",
+            "                      yang_file [data_file ...]\n",
         .help =
         \\
         \\Validate JSON or flat text instance data against a YANG module.
@@ -82,8 +82,9 @@ pub const COMMANDS = [_]Command{
         \\
         \\positional arguments:
         \\  yang_file                     Path to .yang file
-        \\  data_file                     Path to instance data. '-' or omitted reads the selected input
-        \\                                format from stdin. Default: stdin
+        \\  data_file                     Instance files. Multiple JSON datastore files must have
+        \\                                disjoint top-level members. '-' or omitted reads stdin.
+        \\                                Default: stdin
         \\
         \\options:
         \\  -h, --help                    show this help message and exit
@@ -135,6 +136,7 @@ pub const COMMANDS = [_]Command{
         \\  xyang-zig validate --help
         \\  xyang-zig validate -h
         \\  xyang-zig validate --format json module.yang data.json
+        \\  xyang-zig validate module.yang profile.json catalog.json
         \\  xyang-zig validate --rpc add-link module.yang rpc-input.json
         \\  xyang-zig validate --rpc add-link --output --context state.json module.yang output.json
         \\  xyang-zig validate --native-json --rpc add-link module.yang params.json
@@ -151,7 +153,7 @@ pub const COMMANDS = [_]Command{
             .{ .long = "--context", .metavar = "FILE" },                                                                                 .{ .long = "--features", .metavar = "JSON" },
             .{ .long = "--anydata-validation", .metavar = "{off,complete,candidate}", .choices = &.{ "off", "complete", "candidate" } }, .{ .long = "--anydata-module", .metavar = "PATH", .repeat = true },
         },
-        .positionals = &.{ .{ .name = "yang_file" }, .{ .name = "data_file", .optional = true } },
+        .positionals = &.{ .{ .name = "yang_file" }, .{ .name = "data_file", .optional = true, .rest = true } },
         .run = runValidate,
     },
     .{
@@ -458,6 +460,17 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
     const action = parsed.value("--action");
     const context = parsed.value("--context");
     const flat = parsed.value("--input-format") != null;
+    const data_files = parsed.rest.items;
+    const data_file = if (data_files.len > 0) data_files[0] else null;
+    const additional = if (data_files.len > 0) data_files[1..] else &.{};
+    if (additional.len > 0) {
+        if (flat or rpc != null or action != null)
+            return fail(ctx, "multiple input files require named JSON datastore files", .{});
+        for (data_files) |file| {
+            if (std.mem.eql(u8, file, "-"))
+                return fail(ctx, "multiple input files require named JSON datastore files", .{});
+        }
+    }
     const json_output = std.mem.eql(u8, parsed.value("--format") orelse "text", "json");
     if (flat and (parsed.flag("--native-json") or parsed.flag("--canonical") or rpc != null or action != null))
         return fail(ctx, "--input-format flat applies to datastore data and uses RFC 7951 values", .{});
@@ -497,7 +510,6 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
         return fail(ctx, "xyang-zig cannot run --anydata-validation {s} yet (the anydata validation extension is not ported)", .{mode});
     };
 
-    const data_file = parsed.positional("data_file");
     var text: []const u8 = undefined;
     if (data_file != null and !std.mem.eql(u8, data_file.?, "-")) {
         const data_path = data_file.?;
@@ -532,6 +544,34 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
         error.OutOfMemory => return err,
         else => return fail(ctx, "{s}", .{message}),
     };
+    if (additional.len > 0) {
+        if (data != .object) return fail(ctx, "{s}: expected an object", .{data_file.?});
+        var qualified: std.StringHashMapUnmanaged(void) = .empty;
+        for (data.object.keys()) |name| {
+            if (std.mem.findScalar(u8, name, ':')) |colon|
+                try qualified.put(ctx.arena, name[colon + 1 ..], {});
+        }
+        for (additional) |file| {
+            const fragment_text = (try readInstanceFile(ctx, file, &message)) orelse
+                return fail(ctx, "{s}", .{message});
+            const fragment = jv.parse(ctx.arena, fragment_text, &message) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => return fail(ctx, "{s}: {s}", .{ file, message }),
+            };
+            if (fragment != .object) return fail(ctx, "{s}: expected an object", .{file});
+            for (fragment.object.keys(), fragment.object.values()) |name, value| {
+                const colon = std.mem.findScalar(u8, name, ':');
+                const alias_exists = if (colon) |index|
+                    data.object.contains(name[index + 1 ..])
+                else
+                    qualified.contains(name);
+                if (data.object.contains(name) or alias_exists)
+                    return fail(ctx, "{s}: duplicate top-level member '{s}'", .{ file, name });
+                try data.object.put(ctx.arena, name, value);
+                if (colon) |index| try qualified.put(ctx.arena, name[index + 1 ..], {});
+            }
+        }
+    }
     var validator = xyang.YangValidator.init(ctx.arena, module);
     const result = validator.validate(data, .{
         .native_json = parsed.flag("--native-json"),

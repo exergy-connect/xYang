@@ -156,8 +156,8 @@ const validateCommand: CliCommand<ValidateState> = {
   positionals: [
     { name: "<file.yang>", help: "Path to the .yang module." },
     {
-      name: "[data-file|-]",
-      help: "Instance file path. Use '-' or omit to read the selected input format from stdin. Default: stdin."
+      name: "[data-file ...]",
+      help: "Instance files. Multiple JSON datastore files must have disjoint top-level members. Use '-' or omit to read stdin. Default: stdin."
     }
   ],
   options: [
@@ -284,6 +284,7 @@ const validateCommand: CliCommand<ValidateState> = {
     "xyang-ts validate --help",
     "xyang-ts validate -h",
     "xyang-ts validate --format json module.yang data.json",
+    "xyang-ts validate module.yang profile.json catalog.json",
     "xyang-ts validate --rpc add-link --output --context state.json module.yang output.json",
     "xyang-ts validate --native-json --rpc add-link module.yang params.json",
     "xyang-ts validate --native-json --canonical module.yang canonical.json",
@@ -428,6 +429,11 @@ export function parseValidateArgs(rest: string[]): ValidateCliArgs {
     contextFile: undefined
   };
   const positional = collectPositionals(validateCommand, rest, state);
+  if (positional.length > 2 &&
+      (state.flat || state.rpc !== undefined || state.action !== undefined ||
+        positional.slice(1).includes("-"))) {
+    throw new CliUsageError("multiple input files require named JSON datastore files");
+  }
   if (state.flat && (state.nativeJson || state.canonical || state.rpc !== undefined || state.action !== undefined)) {
     throw new CliUsageError("--input-format flat applies to datastore data and uses RFC 7951 values");
   }

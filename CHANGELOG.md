@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Validate multiple positional JSON datastore files together in the Python, TypeScript, and Zig CLIs.
+
 ## [1.0.10] — 2026-12-01
 
 ### Added
