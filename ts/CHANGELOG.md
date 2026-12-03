@@ -11,7 +11,7 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ### Added
 
-- Validate datastore files together with repeatable `xyang-ts validate --data-file FILE`.
+- Validate multiple positional JSON datastore files together with `xyang-ts validate`.
 
 ## [1.0.10] — 2026-12-01
 

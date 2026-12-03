@@ -47,7 +47,7 @@ function writeJsonWarnings(warnings: ValidationIssue[]): void {
 }
 
 function runValidate(rest: string[]): number {
-  const { includePaths, positional, additionalDataFiles, anydataValidation, anydataModulePaths, format, flat, features, nativeJson, canonical, rpc, action, output, contextFile, allowJsonld, allowJsonSchema } =
+  const { includePaths, positional, anydataValidation, anydataModulePaths, format, flat, features, nativeJson, canonical, rpc, action, output, contextFile, allowJsonld, allowJsonSchema } =
     parseValidateArgs(rest);
   const yangFile = positional[0];
   if (!yangFile) {
@@ -135,6 +135,7 @@ function runValidate(rest: string[]): number {
     return report.valid ? 0 : 1;
   }
   let data: unknown = JSON.parse(raw);
+  const additionalDataFiles = positional.slice(2);
   if (additionalDataFiles.length > 0) {
     if (data === null || typeof data !== "object" || Array.isArray(data)) {
       throw new CliUsageError(`${dataArg}: expected an object`);

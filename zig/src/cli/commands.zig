@@ -71,10 +71,10 @@ pub const COMMANDS = [_]Command{
         .summary = "Validate instance data against a YANG module",
         .usage = "usage: " ++ PROG ++ " validate [-h] [--include-path DIR] [--format {text,json}] [--input-format flat] [--native-json]\n" ++
             "                      [--canonical] [--rpc NAME] [--action PATH] [--output]\n" ++
-            "                      [--context FILE] [--data-file FILE]...\n" ++
+            "                      [--context FILE]\n" ++
             "                      [--features JSON] [--anydata-validation {off,complete,candidate}]\n" ++
             "                      [--anydata-module PATH]\n" ++
-            "                      yang_file [data_file]\n",
+            "                      yang_file [data_file ...]\n",
         .help =
         \\
         \\Validate JSON or flat text instance data against a YANG module.
@@ -82,15 +82,14 @@ pub const COMMANDS = [_]Command{
         \\
         \\positional arguments:
         \\  yang_file                     Path to .yang file
-        \\  data_file                     Path to instance data. '-' or omitted reads the selected input
-        \\                                format from stdin. Default: stdin
+        \\  data_file                     Instance files. Multiple JSON datastore files must have
+        \\                                disjoint top-level members. '-' or omitted reads stdin.
+        \\                                Default: stdin
         \\
         \\options:
         \\  -h, --help                    show this help message and exit
         \\  --include-path DIR            Directory to search for imported modules (repeatable;
         \\                                searched after the main file's directory). Default: none
-        \\  --data-file FILE              Additional JSON datastore file (repeatable). Files must
-        \\                                contain disjoint top-level members.
         \\  --input-format flat          Read dotted YANG path=JSON value assignments.
         \\  --format {text,json}          Output format: text (default) or json ({valid, errors}
         \\                                on stdout)
@@ -137,7 +136,7 @@ pub const COMMANDS = [_]Command{
         \\  xyang-zig validate --help
         \\  xyang-zig validate -h
         \\  xyang-zig validate --format json module.yang data.json
-        \\  xyang-zig validate module.yang profile.json --data-file catalog.json
+        \\  xyang-zig validate module.yang profile.json catalog.json
         \\  xyang-zig validate --rpc add-link module.yang rpc-input.json
         \\  xyang-zig validate --rpc add-link --output --context state.json module.yang output.json
         \\  xyang-zig validate --native-json --rpc add-link module.yang params.json
@@ -146,16 +145,15 @@ pub const COMMANDS = [_]Command{
         \\
         ,
         .options = &.{
-            .{ .long = "--no-jsonld" },                                                         .{ .long = "--no-json-schema-annotations" },
-            .{ .long = "--input-format", .metavar = "flat", .choices = &.{"flat"} },            INCLUDE_PATH,
-            .{ .long = "--format", .metavar = "{text,json}", .choices = &.{ "text", "json" } }, .{ .long = "--native-json" },
-            .{ .long = "--rpc", .metavar = "NAME" },                                            .{ .long = "--canonical" },
-            .{ .long = "--action", .metavar = "PATH" },                                         .{ .long = "--output" },
-            .{ .long = "--context", .metavar = "FILE" },                                        .{ .long = "--features", .metavar = "JSON" },
-            .{ .long = "--data-file", .metavar = "FILE", .repeat = true },                      .{ .long = "--anydata-validation", .metavar = "{off,complete,candidate}", .choices = &.{ "off", "complete", "candidate" } },
-            .{ .long = "--anydata-module", .metavar = "PATH", .repeat = true },
+            .{ .long = "--no-jsonld" },                                                                                                  .{ .long = "--no-json-schema-annotations" },
+            .{ .long = "--input-format", .metavar = "flat", .choices = &.{"flat"} },                                                     INCLUDE_PATH,
+            .{ .long = "--format", .metavar = "{text,json}", .choices = &.{ "text", "json" } },                                          .{ .long = "--native-json" },
+            .{ .long = "--rpc", .metavar = "NAME" },                                                                                     .{ .long = "--canonical" },
+            .{ .long = "--action", .metavar = "PATH" },                                                                                  .{ .long = "--output" },
+            .{ .long = "--context", .metavar = "FILE" },                                                                                 .{ .long = "--features", .metavar = "JSON" },
+            .{ .long = "--anydata-validation", .metavar = "{off,complete,candidate}", .choices = &.{ "off", "complete", "candidate" } }, .{ .long = "--anydata-module", .metavar = "PATH", .repeat = true },
         },
-        .positionals = &.{ .{ .name = "yang_file" }, .{ .name = "data_file", .optional = true } },
+        .positionals = &.{ .{ .name = "yang_file" }, .{ .name = "data_file", .optional = true, .rest = true } },
         .run = runValidate,
     },
     .{
@@ -462,14 +460,15 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
     const action = parsed.value("--action");
     const context = parsed.value("--context");
     const flat = parsed.value("--input-format") != null;
-    const data_file = parsed.positional("data_file");
-    const additional = parsed.all("--data-file");
+    const data_files = parsed.rest.items;
+    const data_file = if (data_files.len > 0) data_files[0] else null;
+    const additional = if (data_files.len > 0) data_files[1..] else &.{};
     if (additional.len > 0) {
-        if (flat or rpc != null or action != null or data_file == null or std.mem.eql(u8, data_file.?, "-"))
-            return fail(ctx, "--data-file requires a named JSON datastore input file", .{});
-        for (additional) |file| {
+        if (flat or rpc != null or action != null)
+            return fail(ctx, "multiple input files require named JSON datastore files", .{});
+        for (data_files) |file| {
             if (std.mem.eql(u8, file, "-"))
-                return fail(ctx, "--data-file requires a named JSON datastore input file", .{});
+                return fail(ctx, "multiple input files require named JSON datastore files", .{});
         }
     }
     const json_output = std.mem.eql(u8, parsed.value("--format") orelse "text", "json");

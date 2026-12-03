@@ -44,8 +44,7 @@ def test_validate_datastore_files(tmp_path, capsys, monkeypatch, fragment, exit_
     policy = tmp_path / "policy.json"
     policy.write_text('{"example:policy": "allow"}', encoding="utf-8")
     monkeypatch.setattr(sys, "argv", [
-        "xyang", "validate", str(schema), str(profile),
-        "--data-file", str(catalog), "--data-file", str(policy),
+        "xyang", "validate", str(schema), str(profile), str(catalog), str(policy),
     ])
 
     assert main() == exit_code

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Validate datastore files together with repeatable `validate --data-file FILE` in the Python, TypeScript, and Zig CLIs.
+- Validate multiple positional JSON datastore files together in the Python, TypeScript, and Zig CLIs.
 
 ## [1.0.10] — 2026-12-01
 

@@ -4,8 +4,8 @@
 //! A command declares its options and positionals once (`commands.zig`); this parser
 //! reads them: long options by exact name or unambiguous prefix, `--opt=value`, `--`,
 //! `-h`/`--help`, choices, repeatable options, and positionals filled in order across
-//! options; extra positionals
-//! are unrecognized.
+//! options. Extra positionals are unrecognized unless the command accepts a
+//! trailing positional list.
 
 const std = @import("std");
 
@@ -24,6 +24,8 @@ pub const Positional = struct {
     name: []const u8,
     /// `nargs="?"`.
     optional: bool = false,
+    /// Optional trailing positional list (nargs="*").
+    rest: bool = false,
 };
 
 pub const Spec = struct {
@@ -38,6 +40,7 @@ pub const Parsed = struct {
     values: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty,
     flags: std.StringHashMapUnmanaged(void) = .empty,
     positionals: std.StringHashMapUnmanaged([]const u8) = .empty,
+    rest: std.ArrayList([]const u8) = .empty,
 
     pub fn flag(self: *const Parsed, long: []const u8) bool {
         return self.flags.contains(long);
@@ -149,6 +152,11 @@ pub fn parse(arena: std.mem.Allocator, spec: Spec, args: []const []const u8, mai
             if (chunk.items.len > 0) {
                 var k: usize = 0;
                 while (k < chunk.items.len and filled < spec.positionals.len) : (k += 1) {
+                    if (spec.positionals[filled].rest) {
+                        try p.rest.appendSlice(arena, chunk.items[k..]);
+                        k = chunk.items.len;
+                        break;
+                    }
                     try p.positionals.put(arena, spec.positionals[filled].name, chunk.items[k]);
                     filled += 1;
                 }
