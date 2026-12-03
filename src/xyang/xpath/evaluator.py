@@ -19,6 +19,7 @@ from .ast import (
     FunctionCallNode,
     LiteralNode,
     PathNode,
+    PathSegment,
 )
 from ..errors import XPathSyntaxError
 from ..module import YangModule
@@ -225,9 +226,14 @@ class XPathEvaluator:
         self, path: PathNode, ctx: Context, node: Node
     ) -> list[Node]:
         """Evaluate path without cache. Returns nodes."""
-        nodes: list[Node] = [ctx.root if path.is_absolute else node]
+        return self._eval_segments(path, ctx, [ctx.root if path.is_absolute else node])
 
-        for seg in path.segments:
+    def _eval_segments(self, path: PathNode, ctx: Context, nodes: list[Node]) -> list[Node]:
+        segments = iter(path.segments)
+        for seg in segments:
+            if not seg.step:
+                nodes = self._step_descendant(nodes, ctx, next(segments))
+                continue
             if seg.step == ".":
                 pass
             elif seg.step == "..":
@@ -252,6 +258,56 @@ class XPathEvaluator:
                 nodes = self._apply_predicate(nodes, seg.predicate, ctx)
 
         return nodes
+
+    def _step_descendant(self, nodes: list[Node], ctx: Context, seg: PathSegment) -> list[Node]:
+        """Apply the step after // to each descendant-or-self context."""
+        from ..encoding.rfc7951 import defining_module_name
+
+        root_schema = ctx.root.schema
+        root_module = root_schema.name if isinstance(root_schema, YangModule) else ""
+        result: dict[Node, None] = {}
+
+        def root_key(node: Node) -> int:
+            # Child steps can wrap the same object in distinct cursors.
+            return id(node.data) if isinstance(node.data, dict) else id(node)
+
+        roots = {root_key(node): node for node in nodes}
+        if seg.is_wildcard and seg.step != "*" and seg.module is None:
+            raise XPathSyntaxError(f"Prefix of {seg.step!r} is not bound to a module")
+
+        def filtered(candidates: list[Node]) -> list[Node]:
+            return candidates if seg.predicate is None else self._apply_predicate(candidates, seg.predicate, ctx)
+
+        def visit(node: Node) -> None:
+            children = self._step_wildcard(node, ctx, None)
+            selected: set[Node] = set()
+            if seg.step in (".", ".."):
+                candidate = node if seg.step == "." else node.parent
+                if candidate is not None and filtered([candidate]):
+                    result[candidate] = None
+            else:
+                if seg.is_wildcard:
+                    matches = [child for child in children if seg.module is None
+                               or defining_module_name(child.schema, root_module) == seg.module]
+                else:
+                    module = seg.module or seg.prefix
+                    schema = (SchemaNav.child(node.schema, seg.step) if module is None else
+                              SchemaNav.child_in_module(node.schema, seg.local, module, root_module))
+                    matches = [child for child in children if child.schema is schema]
+                # A predicate such as //entry[1] is evaluated for each parent.
+                selected.update(filtered(matches))
+            for child in children:
+                if child in selected:
+                    result[child] = None
+                visit(child)
+
+        for node in roots.values():
+            parent = node.parent
+            while parent is not None and root_key(parent) not in roots:
+                parent = parent.parent
+            if parent is None:
+                visit(node)
+        return list(result)
 
     def _step_wildcard(
         self, node: Node, ctx: Context, module: Optional[str]
@@ -460,6 +516,9 @@ class XPathEvaluator:
             if isinstance(left, Node)
             else []
         )
+        right = ast.right
+        if isinstance(right, PathNode) and right.segments and not right.segments[0].step:
+            return self._eval_segments(right, ctx, left_nodes)
 
         results: list[Node] = []
         for n in left_nodes:

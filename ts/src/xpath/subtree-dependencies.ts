@@ -25,6 +25,7 @@ export function expressionIsWithinSubtree(
     }
     const path = node.isAbsolute ? [] : [...base];
     for (const segment of node.segments) {
+      if (!segment.step) return false;
       if (segment.step === "..") path.pop();
       else if (segment.step !== ".") {
         if (segment.step.includes("*")) return false;

@@ -147,7 +147,14 @@ pub const Evaluator = struct {
     /// The node-set `segments` select from `start`, as the tail of a path.
     pub fn evalSegments(self: *Evaluator, segments: []const Segment, ctx: Context, start: []const *const Node) Error![]const *const Node {
         var nodes = start;
-        for (segments) |*seg| {
+        var i: usize = 0;
+        while (i < segments.len) : (i += 1) {
+            const seg = &segments[i];
+            if (seg.step.len == 0) {
+                i += 1;
+                nodes = try self.stepDescendant(nodes, ctx, &segments[i]);
+                continue;
+            }
             if (std.mem.eql(u8, seg.step, ".")) {
                 // unchanged
             } else if (std.mem.eql(u8, seg.step, "..")) {
@@ -169,6 +176,68 @@ pub const Evaluator = struct {
             if (seg.predicate) |pred| nodes = try self.applyPredicate(nodes, pred, ctx);
         }
         return nodes;
+    }
+
+    const NodeSet = std.array_hash_map.Auto(*const Node, void);
+
+    fn descendantRootKey(node: *const Node) *const anyopaque {
+        // Child steps can wrap the same object in distinct cursors.
+        return if (node.data == .object) node.data.object else node;
+    }
+
+    fn stepDescendant(self: *Evaluator, nodes: []const *const Node, ctx: Context, seg: *const Segment) Error![]const *const Node {
+        if (seg.isWildcard() and !std.mem.eql(u8, seg.step, "*") and seg.module == null)
+            return self.fail("Prefix of {f} is not bound to a module", .{pyfmt.repr(seg.step)});
+        var roots: std.array_hash_map.Auto(*const anyopaque, *const Node) = .empty;
+        for (nodes) |node| try roots.put(self.a, descendantRootKey(node), node);
+        var result: NodeSet = .empty;
+        for (roots.values()) |node| {
+            var parent = node.parent;
+            while (parent) |ancestor| {
+                if (roots.contains(descendantRootKey(ancestor))) break;
+                parent = ancestor.parent;
+            }
+            if (parent == null) try self.visitDescendant(node, ctx, seg, &result);
+        }
+        return result.keys();
+    }
+
+    fn visitDescendant(self: *Evaluator, node: *const Node, ctx: Context, seg: *const Segment, result: *NodeSet) Error!void {
+        var children: std.ArrayList(*const Node) = .empty;
+        try self.stepWildcard(node, ctx, null, &children);
+        var selected: []const *const Node = &.{};
+        if (std.mem.eql(u8, seg.step, ".") or std.mem.eql(u8, seg.step, "..")) {
+            const candidate = if (std.mem.eql(u8, seg.step, ".")) node else node.parent;
+            if (candidate) |n| {
+                const keep = if (seg.predicate) |pred| (try self.applyPredicate(&.{n}, pred, ctx)).len > 0 else true;
+                if (keep) try result.put(self.a, n, {});
+            }
+        } else {
+            const root_module = rootModule(ctx);
+            const wanted = if (seg.isWildcard()) null else if (seg.prefix()) |prefix|
+                schema_nav.childInModule(node.schema, seg.local(), seg.module orelse prefix, root_module)
+            else
+                schema_nav.indexedChild(self.schema_index, node.schema, seg.step);
+            var matches: std.ArrayList(*const Node) = .empty;
+            for (children.items) |child| {
+                const stmt = child.schema.stmt;
+                const match = if (seg.isWildcard())
+                    if (seg.module) |owner| std.mem.eql(u8, rfc7951.definingModuleName(stmt, root_module), owner) else true
+                else
+                    stmt == wanted;
+                if (match) try matches.append(self.a, child);
+            }
+            // Apply predicates to each parent's candidates before visiting their children.
+            selected = if (seg.predicate) |pred| try self.applyPredicate(matches.items, pred, ctx) else matches.items;
+        }
+        var index: usize = 0;
+        for (children.items) |child| {
+            if (index < selected.len and child == selected[index]) {
+                try result.put(self.a, child, {});
+                index += 1;
+            }
+            try self.visitDescendant(child, ctx, seg, result);
+        }
     }
 
     fn isListLike(n: *const Node) bool {
@@ -312,6 +381,8 @@ pub const Evaluator = struct {
             .node => |n| try self.a.dupe(*const Node, &.{n}),
             else => &.{},
         };
+        if (b.right.* == .path and b.right.path.segments.len > 0 and b.right.path.segments[0].step.len == 0)
+            return .{ .nodes = try self.evalSegments(b.right.path.segments, ctx, left_nodes) };
         var out: std.ArrayList(*const Node) = .empty;
         for (left_nodes) |n| {
             switch (try self.eval(b.right, ctx, n)) {

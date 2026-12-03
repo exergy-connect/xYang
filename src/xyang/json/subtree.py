@@ -67,7 +67,7 @@ def _path_target(expression: str, context: list[str]) -> list[str]:
                 raise YangExportError(f"invalid leafref '{expression}'")
             target.pop()
         elif segment.step != ".":
-            if segment.is_wildcard:
+            if not segment.step or segment.is_wildcard:
                 raise YangExportError(f"cannot resolve leafref '{expression}'")
             target.append(segment.local)
     return target
@@ -100,7 +100,7 @@ def _within(expression: str, context: list[str], scope: list[str], module: YangM
                 if path:
                     path.pop()
             elif segment.step != ".":
-                if segment.is_wildcard:
+                if not segment.step or segment.is_wildcard:
                     return False
                 path.append(segment.local)
             if segment.predicate is not None and not visit(segment.predicate, path):

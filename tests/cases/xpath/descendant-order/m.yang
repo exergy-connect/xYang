@@ -1,0 +1,28 @@
+module m {
+  yang-version 1.1;
+  namespace "urn:m";
+  prefix m;
+
+  container root {
+    presence "Enable the XPath checks.";
+    must "string(//value) = 'first'";
+    must "count(.//entry[1]) = 2";
+    must "count(current()//m:entry) = 4";
+    must "count((.//group)//entry) = 4";
+    must "count(.//group/*//value) = 4";
+    must "count(.//m:*) = 10";
+
+    container group {
+      container group {
+        list entry {
+          key "value";
+          leaf value { type string; }
+        }
+      }
+      list entry {
+        key "value";
+        leaf value { type string; }
+      }
+    }
+  }
+}

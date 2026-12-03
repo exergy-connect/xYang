@@ -30,6 +30,10 @@ _COMPARISON_OPS = {"=", "!=", "<", ">", "<=", ">="}
 _ADDITIVE_OPS = {"+", "-"}
 
 
+def _is_descendant_separator(token: Token) -> bool:
+    return token.type == TokenType.OPERATOR and token.value == "//"
+
+
 def bind_xpath_prefixes(
     node: Optional[ASTNode],
     resolve: Callable[[str], Optional[str]],
@@ -140,6 +144,8 @@ class XPathParser:
                 expression=self.expression,
             )
         for seg in path.segments:
+            if not seg.step:
+                raise XPathSyntaxError("Descendant steps are not allowed in a schema path", expression=self.expression)
             if seg.is_wildcard:
                 raise XPathSyntaxError(
                     f"Wildcard {seg.step!r} is not allowed in a schema path",
@@ -217,9 +223,9 @@ class XPathParser:
         left, cacheable = self._parse_unary()
         while True:
             t = self._current()
-            if t.type == TokenType.SLASH:
+            if t.type == TokenType.SLASH or _is_descendant_separator(t):
                 self._consume()
-                right, rc = self._parse_path(is_absolute=False)
+                right, rc = self._parse_path(is_absolute=False, leading_descendant=t.value == "//")
                 left = BinaryOpNode(left, "/", right)
                 cacheable = cacheable and rc
             elif t.type == TokenType.OPERATOR and t.value == "*":
@@ -298,9 +304,9 @@ class XPathParser:
             return self._parse_path(is_absolute=False, first_step=".")
         if t.type == TokenType.DOTDOT:
             return self._parse_path(is_absolute=False)
-        if t.type == TokenType.SLASH:
+        if t.type == TokenType.SLASH or _is_descendant_separator(t):
             self._consume()
-            return self._parse_path(is_absolute=True)
+            return self._parse_path(is_absolute=True, leading_descendant=t.value == "//")
         if t.type == TokenType.PAREN_OPEN:
             self._consume(TokenType.PAREN_OPEN)
             # XPath 2.0 value list: ( 'a', 'b', 'c' ) when first token is string/number.
@@ -359,9 +365,21 @@ class XPathParser:
         is_absolute: bool,
         first_step: Optional[str] = None,
         allow_predicate: bool = True,
+        leading_descendant: bool = False,
     ) -> tuple[PathNode, bool]:
         segments: list[PathSegment] = []
         cacheable = is_absolute
+        step_tokens = (TokenType.DOT, TokenType.DOTDOT, TokenType.IDENTIFIER)
+
+        def _add_descendant_marker() -> None:
+            token = self._current()
+            if token.type not in step_tokens:
+                raise XPathSyntaxError("Expected a step after '//'", position=token.position, expression=self.expression)
+            # Empty step represents the descendant-or-self part of the abbreviation.
+            segments.append(PathSegment(""))
+
+        if leading_descendant:
+            _add_descendant_marker()
 
         def _add_step_and_optional_predicate(step: str) -> bool:
             """
@@ -396,6 +414,10 @@ class XPathParser:
             if self._current().type == TokenType.SLASH:
                 self._consume()
                 return True
+            if _is_descendant_separator(self._current()):
+                self._consume()
+                _add_descendant_marker()
+                return True
             return False
 
         if first_step is not None:
@@ -403,7 +425,7 @@ class XPathParser:
             # the multiplicative operator instead of treating it as a step name.
             if not _add_step_and_optional_predicate(first_step):
                 return PathNode(segments, is_absolute, is_cacheable=cacheable), cacheable
-        while self._current().type in (TokenType.DOT, TokenType.DOTDOT, TokenType.IDENTIFIER):
+        while self._current().type in step_tokens:
             step = self._consume().value
             if not _add_step_and_optional_predicate(step):
                 break

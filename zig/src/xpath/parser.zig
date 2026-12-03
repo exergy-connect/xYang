@@ -66,12 +66,13 @@ pub const Parser = struct {
         if (self.tokens.len == 0 or self.tokens[0].type == .eof) return self.fail(error.XPathSyntax, "Empty path expression", .{});
         const is_absolute = self.current().type == .slash;
         if (is_absolute) _ = try self.consume(.slash);
-        const path = try self.parsePathSteps(is_absolute, null, allow_predicate);
+        const path = try self.parsePathSteps(is_absolute, null, allow_predicate, false);
         if (self.current().type != .eof) {
             const t = self.current();
             return self.fail(error.XPathSyntax, "Unexpected token after path: {s} ({f})", .{ t.type.pyName(), pyfmt.repr(t.value) });
         }
         for (path.path.segments) |seg| {
+            if (seg.step.len == 0) return self.fail(error.XPathSyntax, "Descendant steps are not allowed in a schema path", .{});
             if (seg.isWildcard()) return self.fail(error.XPathSyntax, "Wildcard {f} is not allowed in a schema path", .{pyfmt.repr(seg.step)});
         }
         return path;
@@ -94,6 +95,10 @@ pub const Parser = struct {
     fn isKeyword(self: *const Parser, keyword: []const u8) bool {
         const t = self.current();
         return t.type == .identifier and std.ascii.eqlIgnoreCase(t.value, keyword);
+    }
+
+    fn isDescendantSeparator(t: Token) bool {
+        return t.type == .operator and std.mem.eql(u8, t.value, "//");
     }
 
     fn parseExpression(self: *Parser) Error!*Expr {
@@ -147,9 +152,9 @@ pub const Parser = struct {
         var left = try self.parseUnary();
         while (true) {
             const t = self.current();
-            if (t.type == .slash) {
+            if (t.type == .slash or isDescendantSeparator(t)) {
                 _ = try self.consume(null);
-                left = try self.binary(left, "/", try self.parsePathSteps(false, null, true));
+                left = try self.binary(left, "/", try self.parsePathSteps(false, null, true, isDescendantSeparator(t)));
             } else if (t.type == .operator and std.mem.eql(u8, t.value, "*")) {
                 _ = try self.consume(null);
                 left = try self.binary(left, "*", try self.parseUnary());
@@ -207,6 +212,10 @@ pub const Parser = struct {
 
     fn parsePrimary(self: *Parser) Error!*Expr {
         const t = self.current();
+        if (isDescendantSeparator(t)) {
+            _ = try self.consume(null);
+            return self.parsePathSteps(true, null, true, true);
+        }
         switch (t.type) {
             .string => {
                 _ = try self.consume(null);
@@ -229,7 +238,7 @@ pub const Parser = struct {
                 if (self.position + 1 < self.tokens.len and self.tokens[self.position + 1].type == .paren_open) {
                     return self.parseFunctionCall();
                 }
-                return self.parsePathSteps(false, null, true);
+                return self.parsePathSteps(false, null, true, false);
             },
             .dot => {
                 _ = try self.consume(null);
@@ -238,12 +247,12 @@ pub const Parser = struct {
                     _ = try self.consume(.paren_close);
                     return self.new(.{ .call = .{ .name = "current", .args = &.{} } });
                 }
-                return self.parsePathSteps(false, ".", true);
+                return self.parsePathSteps(false, ".", true, false);
             },
-            .dotdot => return self.parsePathSteps(false, null, true),
+            .dotdot => return self.parsePathSteps(false, null, true, false),
             .slash => {
                 _ = try self.consume(null);
-                return self.parsePathSteps(true, null, true);
+                return self.parsePathSteps(true, null, true, false);
             },
             .paren_open => {
                 _ = try self.consume(.paren_open);
@@ -300,8 +309,9 @@ pub const Parser = struct {
     }
 
     /// `_parse_path`: steps with optional predicates, each followed by an optional `/`.
-    fn parsePathSteps(self: *Parser, is_absolute: bool, first_step: ?[]const u8, allow_predicate: bool) Error!*Expr {
+    fn parsePathSteps(self: *Parser, is_absolute: bool, first_step: ?[]const u8, allow_predicate: bool, leading_descendant: bool) Error!*Expr {
         var segments: std.ArrayList(Segment) = .empty;
+        if (leading_descendant) try self.addDescendantMarker(&segments);
         const out = try self.new(.{ .path = .{ .segments = &.{}, .is_absolute = is_absolute } });
         var more = true;
         if (first_step) |step| {
@@ -321,7 +331,16 @@ pub const Parser = struct {
         return out;
     }
 
-    /// Append a step and its predicates; true when a trailing `/` was consumed.
+    fn addDescendantMarker(self: *Parser, segments: *std.ArrayList(Segment)) Error!void {
+        switch (self.current().type) {
+            .dot, .dotdot, .identifier => {},
+            else => return self.fail(error.XPathSyntax, "Expected a step after '//'", .{}),
+        }
+        // Empty step represents the descendant-or-self part of the abbreviation.
+        try segments.append(self.a, .{ .step = "" });
+    }
+
+    /// Append a step and its predicates; true when a path separator was consumed.
     fn addStep(self: *Parser, segments: *std.ArrayList(Segment), step: []const u8, allow_predicate: bool) Error!bool {
         var seg: Segment = .{ .step = step };
         while (self.current().type == .bracket_open) {
@@ -332,8 +351,10 @@ pub const Parser = struct {
             _ = try self.consume(.bracket_close);
         }
         try segments.append(self.a, seg);
-        if (self.current().type == .slash) {
+        const t = self.current();
+        if (t.type == .slash or isDescendantSeparator(t)) {
             _ = try self.consume(null);
+            if (isDescendantSeparator(t)) try self.addDescendantMarker(segments);
             return true;
         }
         return false;

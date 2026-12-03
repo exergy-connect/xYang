@@ -123,9 +123,9 @@ class XPathParser {
     let left = this.parseUnary();
     while (true) {
       const token = this.current();
-      if (token.kind === "slash") {
-        this.consume("slash");
-        const right = this.parsePath(false);
+      if (token.kind === "slash" || (token.kind === "operator" && token.value === "//")) {
+        this.consume();
+        const right = this.parsePath(false, undefined, true, token.value === "//");
         left = this.binary("/", left, right);
       } else if (token.kind === "operator" && token.value === "*") {
         this.consume("operator");
@@ -224,9 +224,9 @@ class XPathParser {
       return this.parsePath(false);
     }
 
-    if (token.kind === "slash") {
-      this.consume("slash");
-      return this.parsePath(true);
+    if (token.kind === "slash" || (token.kind === "operator" && token.value === "//")) {
+      this.consume();
+      return this.parsePath(true, undefined, true, token.value === "//");
     }
 
     if (token.kind === "paren_open") {
@@ -288,9 +288,21 @@ class XPathParser {
     return node;
   }
 
-  private parsePath(isAbsolute: boolean, firstStep?: string, allowPredicate = true): XPathAstNode {
+  private parsePath(isAbsolute: boolean, firstStep?: string, allowPredicate = true, leadingDescendant = false): XPathAstNode {
     const segments: XPathPathNode["segments"] = [];
     let isCacheable = isAbsolute;
+    const hasStep = () => ["dot", "dotdot", "identifier"].includes(this.current().kind);
+    const addDescendantMarker = () => {
+      if (!hasStep()) {
+        throw new XPathSyntaxError("Expected a step after '//'", {
+          expression: this.expression,
+          position: this.current().position
+        });
+      }
+      // Empty step represents the descendant-or-self part of the abbreviation.
+      segments.push({ step: "" });
+    };
+    if (leadingDescendant) addDescendantMarker();
 
     const pushStep = (step: string): boolean => {
       const segment: XPathPathNode["segments"][number] = { step };
@@ -321,6 +333,12 @@ class XPathParser {
         this.consume("slash");
         return true;
       }
+      const token = this.current();
+      if (token.kind === "operator" && token.value === "//") {
+        this.consume("operator");
+        addDescendantMarker();
+        return true;
+      }
       return false;
     };
 
@@ -333,7 +351,7 @@ class XPathParser {
       }
     }
 
-    while (this.current().kind === "dot" || this.current().kind === "dotdot" || this.current().kind === "identifier") {
+    while (hasStep()) {
       const step = this.consume().value;
       if (!pushStep(step)) {
         break;
@@ -361,6 +379,11 @@ class XPathParser {
     this.expectEof();
     if (node.kind === "path") {
       for (const segment of node.segments) {
+        if (!segment.step) {
+          throw new XPathSyntaxError("Descendant steps are not allowed in a schema path", {
+            expression: this.expression
+          });
+        }
         if (isWildcardStep(segment.step)) {
           throw new XPathSyntaxError(`Wildcard '${segment.step}' is not allowed in a schema path`, {
             expression: this.expression

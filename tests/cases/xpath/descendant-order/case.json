@@ -1,0 +1,18 @@
+{
+  "description": "Descendant paths preserve document order, apply predicates per parent, and deduplicate overlapping subtrees (#297).",
+  "module": "m.yang",
+  "instances": [
+    {
+      "name": "nested lists",
+      "data": {
+        "m:root": {
+          "group": {
+            "group": { "entry": [{ "value": "first" }, { "value": "second" }] },
+            "entry": [{ "value": "third" }, { "value": "fourth" }]
+          }
+        }
+      },
+      "valid": true
+    }
+  ]
+}
