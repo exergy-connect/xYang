@@ -339,6 +339,7 @@ xYang implements a comprehensive XPath evaluator that handles all the XPath expr
 ### Path Navigation
 - ✅ **Relative paths**: `../field`, `../../field`, `../../name` - Supports going up multiple levels with proper list index handling
 - ✅ **Absolute paths**: `/data-model/entities` - Navigation from root
+- ✅ **Descendant traversal** (XPath 1.0 §2.5): `/bootstrap//path`, `.//submodule`, and `//path` select nodes at any depth. Step predicates run against each parent's matching children.
 - ✅ **Current node**: `.` and `current()` - Access current context value
 - ✅ **Path continuation**: `fields[name = "x"]/type` - Navigate from predicate results
 

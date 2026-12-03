@@ -115,7 +115,7 @@ fn expressionWithin(a: A, expr: *const xast.Expr, base: []const []const u8, cont
                 if (equal(u8, seg.step, "..")) {
                     if (path.items.len > 0) _ = path.pop();
                 } else if (!equal(u8, seg.step, ".")) {
-                    if (seg.isWildcard()) return false;
+                    if (seg.step.len == 0 or seg.isWildcard()) return false;
                     try path.append(a, seg.local());
                 }
                 if (seg.predicate) |predicate| if (!try expressionWithin(a, predicate, path.items, context, scope, module, bindings)) return false;
@@ -154,7 +154,7 @@ fn targetPath(a: A, expression: []const u8, context: []const []const u8) gen.Err
             if (out.items.len == 0) return error.Export;
             _ = out.pop();
         } else if (!equal(u8, seg.step, ".")) {
-            if (seg.isWildcard()) return error.Export;
+            if (seg.step.len == 0 or seg.isWildcard()) return error.Export;
             try out.append(a, seg.local());
         }
     }

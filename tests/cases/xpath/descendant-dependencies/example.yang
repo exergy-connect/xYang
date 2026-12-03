@@ -1,0 +1,73 @@
+module example {
+  yang-version 1.1;
+  namespace "urn:example:module-dependencies";
+  prefix example;
+
+  typedef module-path {
+    type string {
+      pattern '[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*';
+    }
+  }
+
+  grouping selected-module {
+    leaf path { type module-path; }
+  }
+
+  grouping catalog-module {
+    leaf path { type module-path; }
+
+    leaf-list requires {
+      type module-path;
+      description "Paths that must be explicitly selected.";
+      must "not(/bootstrap//path = current()/../path)"
+         + " or /bootstrap//path = current()" {
+        error-message "Select the required module in bootstrap.";
+      }
+    }
+
+    leaf-list requires-child-of {
+      type module-path;
+      description "Paths whose direct children can satisfy this requirement.";
+      must "not(/bootstrap//path = current()/../path)"
+         + " or /bootstrap//submodule[../path = current()]" {
+        error-message "Select a direct child of the required module in bootstrap.";
+      }
+    }
+  }
+
+  container bootstrap {
+    presence "A bootstrap profile.";
+    must "/module-catalog" {
+      error-message "Provide the module catalog with the bootstrap profile.";
+    }
+
+    list module {
+      key "path";
+      uses selected-module;
+      list submodule {
+        key "path";
+        uses selected-module;
+        list submodule {
+          key "path";
+          uses selected-module;
+        }
+      }
+    }
+  }
+
+  container module-catalog {
+    presence "The catalog of available modules.";
+    list module {
+      key "path";
+      uses catalog-module;
+      list submodule {
+        key "path";
+        uses catalog-module;
+        list submodule {
+          key "path";
+          uses catalog-module;
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,272 @@
+{
+  "description": "Descendant lookups in must expressions preserve current() and direct parent context (#297).",
+  "module": "example.yang",
+  "instances": [
+    {
+      "name": "nested dependencies present",
+      "data": {
+        "example:bootstrap": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp",
+                  "submodule": [
+                    {
+                      "path": "net.tcp.ipv4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            },
+            {
+              "path": "http-client"
+            }
+          ]
+        },
+        "example:module-catalog": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp",
+                  "submodule": [
+                    {
+                      "path": "net.tcp.ipv4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            },
+            {
+              "path": "http-client",
+              "requires": [
+                "net.tcp.ipv4"
+              ],
+              "requires-child-of": [
+                "drivers"
+              ]
+            }
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "required path missing",
+      "data": {
+        "example:bootstrap": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp"
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            },
+            {
+              "path": "http-client"
+            }
+          ]
+        },
+        "example:module-catalog": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp",
+                  "submodule": [
+                    {
+                      "path": "net.tcp.ipv4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            },
+            {
+              "path": "http-client",
+              "requires": [
+                "net.tcp.ipv4"
+              ],
+              "requires-child-of": [
+                "drivers"
+              ]
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "errors": [
+        {
+          "path": "/example:module-catalog/module/2/requires/0",
+          "code": "must"
+        }
+      ]
+    },
+    {
+      "name": "required direct child missing",
+      "data": {
+        "example:bootstrap": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp",
+                  "submodule": [
+                    {
+                      "path": "net.tcp.ipv4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "drivers"
+            },
+            {
+              "path": "http-client"
+            }
+          ]
+        },
+        "example:module-catalog": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp",
+                  "submodule": [
+                    {
+                      "path": "net.tcp.ipv4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            },
+            {
+              "path": "http-client",
+              "requires": [
+                "net.tcp.ipv4"
+              ],
+              "requires-child-of": [
+                "drivers"
+              ]
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "errors": [
+        {
+          "path": "/example:module-catalog/module/2/requires-child-of/0",
+          "code": "must"
+        }
+      ]
+    },
+    {
+      "name": "requirements of an unselected module",
+      "data": {
+        "example:bootstrap": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp"
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            }
+          ]
+        },
+        "example:module-catalog": {
+          "module": [
+            {
+              "path": "net",
+              "submodule": [
+                {
+                  "path": "net.tcp",
+                  "submodule": [
+                    {
+                      "path": "net.tcp.ipv4"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "path": "drivers",
+              "submodule": [
+                {
+                  "path": "drivers.e1000"
+                }
+              ]
+            },
+            {
+              "path": "http-client",
+              "requires": [
+                "net.tcp.ipv4"
+              ],
+              "requires-child-of": [
+                "drivers"
+              ]
+            }
+          ]
+        }
+      },
+      "valid": true
+    }
+  ]
+}

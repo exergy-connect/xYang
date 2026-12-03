@@ -469,9 +469,16 @@ export class XPathEvaluator {
   }
 
   private evalPathUncached(path: XPathPathNode, context: XPathContext, node: XPathNode): XPathNode[] {
-    let nodes: XPathNode[] = [path.isAbsolute ? context.root : node];
+    return this.evalSegments(path, context, [path.isAbsolute ? context.root : node]);
+  }
 
-    for (const segment of path.segments) {
+  private evalSegments(path: XPathPathNode, context: XPathContext, nodes: XPathNode[]): XPathNode[] {
+    for (let i = 0; i < path.segments.length; i += 1) {
+      const segment = path.segments[i];
+      if (!segment.step) {
+        nodes = this.stepDescendant(nodes, context, path.segments[++i]);
+        continue;
+      }
       if (segment.step === ".") {
         // keep current nodes
       } else if (segment.step === "..") {
@@ -495,25 +502,69 @@ export class XPathEvaluator {
       }
 
       if (segment.predicate) {
-        const filtered: XPathNode[] = [];
-        for (let index = 0; index < nodes.length; index += 1) {
-          const candidate = nodes[index];
-          const value = this.eval(segment.predicate, context, candidate);
-          let keep = false;
-          if (typeof value === "number" && Number.isFinite(value)) {
-            keep = Math.trunc(value) === index + 1;
-          } else {
-            keep = toYangBool(value);
-          }
-          if (keep) {
-            filtered.push(candidate);
-          }
-        }
-        nodes = filtered;
+        nodes = this.applyPredicate(nodes, segment.predicate, context);
       }
     }
 
     return nodes;
+  }
+
+  private applyPredicate(nodes: XPathNode[], predicate: XPathAstNode, context: XPathContext): XPathNode[] {
+    return nodes.filter((candidate, index) => {
+      const value = this.eval(predicate, context, candidate);
+      return typeof value === "number" && Number.isFinite(value)
+        ? Math.trunc(value) === index + 1
+        : toYangBool(value);
+    });
+  }
+
+  private stepDescendant(nodes: XPathNode[], context: XPathContext, segment: XPathPathSegment): XPathNode[] {
+    const rootModule = (context.root.schema as { name?: string } | null)?.name ?? "";
+    // Child steps can wrap the same object in distinct cursors.
+    const rootKey = (node: XPathNode): object => node.data !== null &&
+      typeof node.data === "object" && !Array.isArray(node.data) ? node.data : node;
+    const roots = new Map(nodes.map(node => [rootKey(node), node]));
+    const result = new Set<XPathNode>();
+    const prefix = stepPrefix(segment.step);
+    const owner = segment.module ?? prefix;
+    if (isWildcardStep(segment.step) && segment.step !== "*" && segment.module === undefined) {
+      throw new XPathEvaluationError(`Prefix of '${segment.step}' is not bound to a module`);
+    }
+    const filtered = (candidates: XPathNode[]) => segment.predicate
+      ? this.applyPredicate(candidates, segment.predicate, context)
+      : candidates;
+    const visit = (node: XPathNode): void => {
+      const children = stepWildcard(node, context, undefined);
+      let selected = new Set<XPathNode>();
+      if (segment.step === "." || segment.step === "..") {
+        const candidate = segment.step === "." ? node : node.parent;
+        if (candidate && filtered([candidate]).length > 0) result.add(candidate);
+      } else {
+        let matches: XPathNode[];
+        if (isWildcardStep(segment.step)) {
+          matches = children.filter(child => owner === undefined ||
+            (child.schema !== null && definingModule(child.schema, rootModule) === owner));
+        } else {
+          const schema = prefix === undefined
+            ? findSchemaChild(node.schema, segment.step)
+            : dataChildren(node.schema).find(child => child.name === segment.step.slice(prefix.length + 1) &&
+              definingModule(child, rootModule) === owner);
+          matches = children.filter(child => child.schema === schema);
+        }
+        // A predicate such as //entry[1] is evaluated for each parent.
+        selected = new Set(filtered(matches));
+      }
+      for (const child of children) {
+        if (selected.has(child)) result.add(child);
+        visit(child);
+      }
+    };
+    for (const node of roots.values()) {
+      let parent = node.parent;
+      while (parent && !roots.has(rootKey(parent))) parent = parent.parent;
+      if (!parent) visit(node);
+    }
+    return [...result];
   }
 
   private evalBinary(ast: XPathBinaryNode, context: XPathContext, node: XPathNode): unknown {
@@ -538,6 +589,9 @@ export class XPathEvaluator {
     if (op === "/") {
       const left = this.eval(ast.left, context, node);
       const leftNodes = isNodeSet(left) ? left : isNode(left) ? [left] : [];
+      if (ast.right.kind === "path" && ast.right.segments[0]?.step === "") {
+        return this.evalSegments(ast.right, context, leftNodes);
+      }
       const results: XPathNode[] = [];
       for (const leftNode of leftNodes) {
         const right = this.eval(ast.right, context, leftNode);

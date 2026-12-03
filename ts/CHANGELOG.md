@@ -11,6 +11,7 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ### Added
 
+- Support XPath descendant traversal (`//`) in YANG constraints (#297).
 - Validate multiple positional JSON datastore files together with `xyang-ts validate`.
 
 ## [1.0.10] — 2026-12-01
