@@ -133,6 +133,12 @@ xyang-zig convert examples/meta-model.yang -o meta-model.yang.json
 
 Python and Zig `convert` write `<file>.yang.json` (or `-o PATH`); `xyang-ts convert` prints to stdout.
 
+Use repeatable `--data-file FILE` to validate a datastore split across named files. The CLI combines their top-level members into one data tree before validation, so XPath constraints can reach nodes from any of the files. Each top-level member must appear in just one file.
+
+```bash
+xyang validate model.yang profile.json --data-file catalog.json
+```
+
 Validate one rpc's or action's input or output with `--rpc NAME` or `--action PATH` (input by default, `--output` for the output) and server data with `--context data.json` (required for an action). The context is validated first; its errors carry `"document": "context"`.
 
 ```bash

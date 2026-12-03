@@ -9,6 +9,10 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+### Added
+
+- Validate datastore files together with repeatable `xyang-ts validate --data-file FILE`.
+
 ## [1.0.10] — 2026-12-01
 
 ### Added

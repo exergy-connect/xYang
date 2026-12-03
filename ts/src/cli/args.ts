@@ -9,6 +9,7 @@ export type CommonCliArgs = {
 };
 
 export type ValidateCliArgs = CommonCliArgs & AnnotationOptions & {
+  additionalDataFiles: string[];
   anydataValidation: AnydataValidationCli;
   anydataModulePaths: string[];
   format: "text" | "json";
@@ -164,6 +165,17 @@ const validateCommand: CliCommand<ValidateState> = {
     includePathOption(),
     ...annotationOptions<ValidateState>(),
     {
+      name: "--data-file",
+      metavar: "FILE",
+      takesValue: true,
+      repeatable: true,
+      help: "Additional JSON datastore file. Files must contain disjoint top-level members.",
+      apply(state, value) {
+        if (value === undefined) throw new CliUsageError("Missing file after --data-file");
+        state.additionalDataFiles.push(value);
+      }
+    },
+    {
       name: "--native-json",
       takesValue: false,
       help: "Accept native dict-style JSON (keyed lists, JSON numbers, null for empty) instead of strict RFC 7951. Default: off.",
@@ -284,6 +296,7 @@ const validateCommand: CliCommand<ValidateState> = {
     "xyang-ts validate --help",
     "xyang-ts validate -h",
     "xyang-ts validate --format json module.yang data.json",
+    "xyang-ts validate module.yang profile.json --data-file catalog.json",
     "xyang-ts validate --rpc add-link --output --context state.json module.yang output.json",
     "xyang-ts validate --native-json --rpc add-link module.yang params.json",
     "xyang-ts validate --native-json --canonical module.yang canonical.json",
@@ -415,6 +428,7 @@ export function parseConvertArgs(rest: string[]): ConvertCliArgs {
 export function parseValidateArgs(rest: string[]): ValidateCliArgs {
   const state: ValidateState = {
     includePaths: [],
+    additionalDataFiles: [],
     anydataModulePaths: [],
     anydataValidation: "off",
     format: "text",
@@ -428,6 +442,11 @@ export function parseValidateArgs(rest: string[]): ValidateCliArgs {
     contextFile: undefined
   };
   const positional = collectPositionals(validateCommand, rest, state);
+  if (state.additionalDataFiles.length > 0 &&
+      (state.flat || state.rpc !== undefined || state.action !== undefined ||
+        !positional[1] || positional[1] === "-" || state.additionalDataFiles.includes("-"))) {
+    throw new CliUsageError("--data-file requires a named JSON datastore input file");
+  }
   if (state.flat && (state.nativeJson || state.canonical || state.rpc !== undefined || state.action !== undefined)) {
     throw new CliUsageError("--input-format flat applies to datastore data and uses RFC 7951 values");
   }
