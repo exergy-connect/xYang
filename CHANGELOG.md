@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.11] — 2026-12-03
+
 ### Added
 
 - Support XPath descendant traversal (`//`) in YANG constraints (#297).
@@ -591,7 +593,8 @@ First published release (`xyang` **0.1.0** on PyPI).
 - ✅ **Code refactoring**: Modular architecture with separated concerns for better maintainability
 - ✅ **Performance optimizations**: Expression caching, efficient context management, and optimized lookups
 
-[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.10...HEAD
+[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.11...HEAD
+[1.0.11]: https://github.com/exergy-connect/xYang/compare/v1.0.10...v1.0.11
 [1.0.10]: https://github.com/exergy-connect/xYang/compare/v1.0.9...v1.0.10
 [1.0.9]: https://github.com/exergy-connect/xYang/compare/v1.0.8...v1.0.9
 [1.0.8]: https://github.com/exergy-connect/xYang/compare/v1.0.7...v1.0.8
