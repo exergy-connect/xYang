@@ -9,6 +9,10 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+### Added
+
+- Support `xt:utf8-length()` in `must` and `when` to measure string values in UTF-8 bytes.
+
 ## [1.0.11] — 2026-12-03
 
 ### Added

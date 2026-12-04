@@ -185,6 +185,15 @@ def f_string_length(ev: Any, ast: Any, ctx: Any, node: Any) -> Any:
     return 0 if v is None else len(str(v))
 
 
+def f_utf8_length(ev: "XPathEvaluator", ast: FunctionCallNode, ctx: Context, node: Node) -> int:
+    _require_arity(ast, 1)
+    value = f_string(ev, ast, ctx, node)
+    try:
+        return len(value.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise XPathEvaluationError("xt:utf8-length() expects valid Unicode") from exc
+
+
 def f_concat(ev: "XPathEvaluator", ast: FunctionCallNode, ctx: Context, node: Node) -> Any:
     parts = []
     for arg in ast.args:
@@ -300,6 +309,7 @@ FUNCTIONS = {
     "string": f_string,
     "number": f_number,
     "boolean": f_bool,  # XPath 1.0 (RFC 7950 when/must)
+    "xt:utf8-length": f_utf8_length,
     "string-length": f_string_length,
     "concat": f_concat,
     "contains": f_contains,

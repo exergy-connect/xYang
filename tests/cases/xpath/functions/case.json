@@ -1,5 +1,5 @@
 {
-  "description": "XPath functions covered here: boolean, concat, count, current, deref, derived-from, derived-from-or-self, false, not, number, string, string-length, translate, true. contains, starts-with, substring-before, and substring-after are #85.",
+  "description": "XPath functions covered here: boolean, concat, count, current, deref, derived-from, derived-from-or-self, false, not, number, string, string-length, translate, true, xt:utf8-length. contains, starts-with, substring-before, and substring-after are #85.",
   "module": "m.yang",
   "instances": [
     { "name": "all satisfied", "data": { "top": { "name": "ab", "mode": "good", "label": "ab-x", "items": [{ "id": "1" }] } },
@@ -9,6 +9,11 @@
       "errors": [{ "path": "/top", "code": "must" }] },
     { "name": "string-length()", "data": { "top": { "name": "abcdef" } }, "valid": false,
       "errors": [{ "path": "/top/name", "code": "must" }] },
+    { "name": "xt:utf8-length() at byte limit", "data": { "top": { "byte-limited": "é😀", "byte-limit-flag": true } }, "valid": true },
+    { "name": "xt:utf8-length() must exceeds byte limit", "data": { "top": { "byte-limited": "aé😀" } }, "valid": false,
+      "errors": [{ "path": "/top/byte-limited", "code": "must" }] },
+    { "name": "xt:utf8-length() when below byte limit", "data": { "top": { "byte-limited": "éa", "byte-limit-flag": true } }, "valid": false,
+      "errors": [{ "path": "/top/byte-limit-flag", "code": "when" }] },
     { "name": "not() and or", "data": { "top": { "name": "no", "mode": "bad" } }, "valid": false,
       "errors": [{ "path": "/top/mode", "code": "must" }] },
     { "name": "concat()", "data": { "top": { "name": "ab", "label": "ab-y" } }, "valid": false,
