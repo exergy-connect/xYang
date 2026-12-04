@@ -204,9 +204,20 @@ pub fn compareEq(a: Allocator, left: Value, right: Value) error{OutOfMemory}!boo
     const lv = try nodeSetValues(a, left);
     const rv = try comparisonValues(a, right);
     if (lv.len == 0 or rv.len == 0) return lv.len == 0 and rv.len == 0;
+    const left_is_node = left == .nodes or left == .node;
+    const right_is_node = right == .nodes or right == .node;
     for (lv) |l| for (rv) |r| {
         if (l == .null and r == .null) return true;
         if (l == .null or r == .null) continue;
+        // A boolean leaf has a canonical string value for XPath string comparisons.
+        if (left_is_node and l == .bool and r == .string) {
+            if (std.mem.eql(u8, if (l.bool) "true" else "false", r.string)) return true;
+            continue;
+        }
+        if (right_is_node and r == .bool and l == .string) {
+            if (std.mem.eql(u8, l.string, if (r.bool) "true" else "false")) return true;
+            continue;
+        }
         switch (try coercePair(a, l, r)) {
             .bools => |p| if (p[0] == p[1]) return true,
             .floats => |p| if (p[0] == p[1]) return true,
