@@ -33,6 +33,7 @@ const FUNCTIONS = std.StaticStringMap(Fn).initComptime(.{
     .{ "number", fNumber },
     // XPath 1.0 (RFC 7950 when/must)
     .{ "boolean", fBool },
+    .{ "xt:utf8-length", fUtf8Length },
     .{ "string-length", fStringLength },
     .{ "concat", fConcat },
     .{ "contains", fContains },
@@ -118,6 +119,13 @@ fn fStringLength(ev: *Evaluator, call: *const Call, ctx: Context, node: *const N
     if (call.args.len != 1) return int(0);
     const s = try asString(ev, call.args[0], ctx, node);
     return int(std.unicode.utf8CountCodepoints(s) catch s.len);
+}
+
+fn fUtf8Length(ev: *Evaluator, call: *const Call, ctx: Context, node: *const Node) Error!Value {
+    try requireArity(ev, call, 1);
+    const value = try asString(ev, call.args[0], ctx, node);
+    if (!std.unicode.utf8ValidateSlice(value)) return ev.fail("xt:utf8-length() expects valid Unicode", .{});
+    return int(value.len);
 }
 
 fn fConcat(ev: *Evaluator, call: *const Call, ctx: Context, node: *const Node) Error!Value {

@@ -15,6 +15,7 @@ export const XPATH_FUNCTION_NAMES = new Set([
   "number",
   "starts-with",
   "string",
+  "xt:utf8-length",
   "string-length",
   "substring",
   "substring-after",

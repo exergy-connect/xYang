@@ -12,6 +12,14 @@ module m {
       type string;
       must "string-length(.) <= 5";
     }
+    leaf byte-limited {
+      type string;
+      must "xt:utf8-length(.) <= 6";
+    }
+    leaf byte-limit-flag {
+      when "xt:utf8-length(../byte-limited) = 6";
+      type boolean;
+    }
     leaf mode {
       type string;
       must "not(. = 'bad') or ../name = 'ok'";

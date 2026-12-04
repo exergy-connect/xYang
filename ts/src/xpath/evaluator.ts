@@ -711,6 +711,14 @@ export class XPathEvaluator {
       }
       return toYangBool(this.eval(args[0], context, node));
     }
+    if (fn === "xt:utf8-length") {
+      requireArity(fn, args, 1);
+      const value = asXPathString(this.eval(args[0], context, node));
+      if (/[\uD800-\uDFFF]/u.test(value)) {
+        throw new XPathEvaluationError("xt:utf8-length() expects valid Unicode");
+      }
+      return new TextEncoder().encode(value).length;
+    }
     if (fn === "string-length") {
       if (args.length !== 1) {
         return 0;
