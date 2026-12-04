@@ -171,12 +171,23 @@ function compareEq(left: unknown, right: unknown): boolean {
   if (leftValues.length === 0 || rightValues.length === 0) {
     return leftValues.length === 0 && rightValues.length === 0;
   }
+  const leftIsNode = isNodeSet(left) || isNode(left);
+  const rightIsNode = isNodeSet(right) || isNode(right);
   for (const leftValue of leftValues) {
     for (const rightValue of rightValues) {
       if (leftValue == null && rightValue == null) {
         return true;
       }
       if (leftValue == null || rightValue == null) {
+        continue;
+      }
+      // A boolean leaf has a canonical string value for XPath string comparisons.
+      if (leftIsNode && typeof leftValue === "boolean" && typeof rightValue === "string") {
+        if (String(leftValue) === rightValue) return true;
+        continue;
+      }
+      if (rightIsNode && typeof rightValue === "boolean" && typeof leftValue === "string") {
+        if (leftValue === String(rightValue)) return true;
         continue;
       }
       const [cl, cr] = coercePair(leftValue, rightValue);

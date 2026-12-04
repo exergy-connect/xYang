@@ -119,11 +119,22 @@ def compare_eq(left: Any, right: Any) -> bool:
     rv = _comparison_values(right)
     if not lv or not rv:
         return not lv and not rv
+    left_is_node = is_nodeset(left) or isinstance(left, Node)
+    right_is_node = is_nodeset(right) or isinstance(right, Node)
     for l in lv:
         for r in rv:
             if l is None and r is None:
                 return True
             if l is None or r is None:
+                continue
+            # A boolean leaf has a canonical string value for XPath string comparisons.
+            if left_is_node and isinstance(l, bool) and isinstance(r, str):
+                if ("true" if l else "false") == r:
+                    return True
+                continue
+            if right_is_node and isinstance(r, bool) and isinstance(l, str):
+                if l == ("true" if r else "false"):
+                    return True
                 continue
             cl, cr = coerce_pair(l, r)
             if cl == cr:

@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support XPath descendant traversal (`//`) in YANG constraints (#297).
 - Validate multiple positional JSON datastore files together in the Python, TypeScript, and Zig CLIs.
 
+### Fixed
+
+- Compare boolean leaf values to quoted strings using their canonical XPath string values (#300).
+
 ## [1.0.10] — 2026-12-01
 
 ### Added

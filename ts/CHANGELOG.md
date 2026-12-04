@@ -14,6 +14,10 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 - Support XPath descendant traversal (`//`) in YANG constraints (#297).
 - Validate multiple positional JSON datastore files together with `xyang-ts validate`.
 
+### Fixed
+
+- Compare boolean leaf values to quoted strings using their canonical XPath string values (#300).
+
 ## [1.0.10] — 2026-12-01
 
 ### Added

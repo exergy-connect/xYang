@@ -1,9 +1,16 @@
 {
-  "description": "In YANG XPath a boolean leaf's string value is 'true' or 'false' (RFC 7950 6.4.1), so ../enabled = 'true' compares strings.",
+  "description": "In YANG XPath a boolean leaf's string value is 'true' or 'false' (RFC 7950 6.4.1), so ../enabled = 'true' compares strings (#300).",
   "module": "m.yang",
   "instances": [
     { "name": "enabled true", "data": { "top": { "enabled": true, "port": 1 } }, "valid": true },
     { "name": "enabled false", "data": { "top": { "enabled": false, "port": 1 } }, "valid": false,
-      "errors": [{ "path": "/top/port", "code": "must" }] }
+      "errors": [{ "path": "/top/port", "code": "must" }] },
+    { "name": "service enabled with prerequisite", "data": { "top": { "service": true, "enabled": true } }, "valid": true },
+    { "name": "service enabled with prerequisite disabled", "encoding": "native",
+      "data": { "top": { "service": true, "enabled": false } }, "valid": false,
+      "errors": [{ "path": "/top/service", "code": "must" }] },
+    { "name": "service enabled with prerequisite missing", "data": { "top": { "service": true } }, "valid": false,
+      "errors": [{ "path": "/top/service", "code": "must" }] },
+    { "name": "service disabled with prerequisite disabled", "data": { "top": { "service": false, "enabled": false } }, "valid": true }
   ]
 }

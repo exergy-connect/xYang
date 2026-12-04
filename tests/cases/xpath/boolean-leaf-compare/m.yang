@@ -5,6 +5,10 @@ module m {
 
   container top {
     leaf enabled { type boolean; }
+    leaf service {
+      type boolean;
+      must ". = 'false' or 'true' = ../enabled";
+    }
     leaf port {
       type uint16;
       must "../enabled = 'true'";
