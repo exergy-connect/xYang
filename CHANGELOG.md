@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.13] — 2026-12-04
+
 ### Added
 
 - Python, TypeScript, and Zig `validate --emit-config=c|zig|rust` generate source constants from validated datastore values and schema defaults; `--emit-path` selects an atomic file destination or stdout. Zig source uses nested namespaces such as `config.server.port`.
@@ -603,7 +605,8 @@ First published release (`xyang` **0.1.0** on PyPI).
 - ✅ **Code refactoring**: Modular architecture with separated concerns for better maintainability
 - ✅ **Performance optimizations**: Expression caching, efficient context management, and optimized lookups
 
-[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.12...HEAD
+[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.13...HEAD
+[1.0.13]: https://github.com/exergy-connect/xYang/compare/v1.0.12...v1.0.13
 [1.0.12]: https://github.com/exergy-connect/xYang/compare/v1.0.11...v1.0.12
 [1.0.11]: https://github.com/exergy-connect/xYang/compare/v1.0.10...v1.0.11
 [1.0.10]: https://github.com/exergy-connect/xYang/compare/v1.0.9...v1.0.10
