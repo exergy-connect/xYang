@@ -1,17 +1,17 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-04T02:47:15+00:00",
+  "generated_at": "2026-12-05T03:58:49+00:00",
   "smoke": false,
   "environment": {
     "git": {
-      "commit": "deba4cdedf57d30a94590cedf6b26026ff7e9106",
-      "describe": "v1.0.12",
+      "commit": "c2d86f6d85a0ef14f2fc3c864507a067ff00d5c8",
+      "describe": "v1.0.13",
       "dirty": false,
-      "release_tag": "v1.0.12"
+      "release_tag": "v1.0.13"
     },
     "versions": {
-      "python_package": "1.0.12",
-      "ts_package": "1.0.12"
+      "python_package": "1.0.13",
+      "ts_package": "1.0.13"
     },
     "runtimes": {
       "python": "CPython 3.12.16",
@@ -21,7 +21,7 @@
       "runner": "GitHub Actions ubuntu24 image 20261129.29.1 (X64)",
       "os": "Linux 7.0.0-1020-azure",
       "arch": "x86_64",
-      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "cpu": "AMD EPYC 7763 64-Core Processor",
       "cpu_count": 4,
       "mem_total_gib": 15.6
     }
@@ -72,14 +72,14 @@
       "startup": {
         "processes": 10,
         "wall_ms": {
-          "median": 211.1065755000041,
-          "min": 202.53565499999837,
-          "max": 379.2292620000026
+          "median": 187.37629250000154,
+          "min": 185.21276499999573,
+          "max": 351.9571600000049
         },
         "peak_rss_mib": {
-          "median": 18.255859375,
-          "min": 18.12890625,
-          "max": 22.3203125
+          "median": 18.25390625,
+          "min": 18.14453125,
+          "max": 22.33984375
         },
         "rss_source": "VmHWM"
       },
@@ -92,9 +92,9 @@
               "iterations_per_process": 30,
               "iterations": 90,
               "time_ms": {
-                "median": 16.845716,
-                "min": 15.873329,
-                "max": 34.319731
+                "median": 17.4554105,
+                "min": 16.744101,
+                "max": 25.83235
               }
             },
             "memory": {
@@ -102,9 +102,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 19.81640625,
-                "min": 19.78515625,
-                "max": 19.94140625
+                "median": 19.80078125,
+                "min": 19.796875,
+                "max": 19.890625
               },
               "rss_source": "VmHWM"
             },
@@ -119,9 +119,9 @@
               "iterations_per_process": 50,
               "iterations": 150,
               "time_ms": {
-                "median": 6.476834,
-                "min": 6.278721,
-                "max": 10.295045
+                "median": 7.771929500000001,
+                "min": 7.637379,
+                "max": 8.132261
               }
             },
             "memory": {
@@ -129,9 +129,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 20.04296875,
-                "min": 19.99609375,
-                "max": 20.1015625
+                "median": 19.97265625,
+                "min": 19.96484375,
+                "max": 20.09375
               },
               "rss_source": "VmHWM"
             },
@@ -148,9 +148,9 @@
               "iterations_per_process": 10,
               "iterations": 30,
               "time_ms": {
-                "median": 92.0063265,
-                "min": 88.225431,
-                "max": 110.329712
+                "median": 96.5089715,
+                "min": 94.254797,
+                "max": 108.913279
               }
             },
             "memory": {
@@ -158,9 +158,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 21.19140625,
-                "min": 21.14453125,
-                "max": 21.25390625
+                "median": 21.21875,
+                "min": 21.1484375,
+                "max": 21.2890625
               },
               "rss_source": "VmHWM"
             },
@@ -175,9 +175,9 @@
               "iterations_per_process": 5,
               "iterations": 15,
               "time_ms": {
-                "median": 1926.846082,
-                "min": 1862.117065,
-                "max": 2011.567378
+                "median": 2183.702259,
+                "min": 2125.500547,
+                "max": 2228.068809
               }
             },
             "memory": {
@@ -185,9 +185,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 101.79296875,
-                "min": 101.69140625,
-                "max": 101.796875
+                "median": 101.7890625,
+                "min": 101.74609375,
+                "max": 101.890625
               },
               "rss_source": "VmHWM"
             },
@@ -202,14 +202,14 @@
       "startup": {
         "processes": 10,
         "wall_ms": {
-          "median": 43.96206799999902,
-          "min": 42.594969999996124,
-          "max": 45.874506999993514
+          "median": 40.67919999999248,
+          "min": 39.05601299999262,
+          "max": 43.317780999998945
         },
         "peak_rss_mib": {
-          "median": 49.669921875,
-          "min": 49.6171875,
-          "max": 49.68359375
+          "median": 50.845703125,
+          "min": 50.82421875,
+          "max": 50.890625
         },
         "rss_source": "VmHWM"
       },
@@ -222,9 +222,9 @@
               "iterations_per_process": 30,
               "iterations": 90,
               "time_ms": {
-                "median": 10.240251,
-                "min": 8.184566,
-                "max": 19.65709
+                "median": 10.111095500000001,
+                "min": 8.16157,
+                "max": 20.726214
               }
             },
             "memory": {
@@ -232,9 +232,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 64.7890625,
-                "min": 64.67578125,
-                "max": 65.0859375
+                "median": 66.6875,
+                "min": 66.21484375,
+                "max": 66.9453125
               },
               "rss_source": "VmHWM"
             },
@@ -249,9 +249,9 @@
               "iterations_per_process": 50,
               "iterations": 150,
               "time_ms": {
-                "median": 1.1955054999999999,
-                "min": 0.736966,
-                "max": 3.256582
+                "median": 1.232287,
+                "min": 0.812979,
+                "max": 2.386568
               }
             },
             "memory": {
@@ -259,9 +259,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 66.4765625,
-                "min": 65.84765625,
-                "max": 67.08984375
+                "median": 68.125,
+                "min": 67.90625,
+                "max": 68.44140625
               },
               "rss_source": "VmHWM"
             },
@@ -278,9 +278,9 @@
               "iterations_per_process": 10,
               "iterations": 30,
               "time_ms": {
-                "median": 45.1485225,
-                "min": 40.922918,
-                "max": 66.141491
+                "median": 46.7831125,
+                "min": 41.093721,
+                "max": 72.370027
               }
             },
             "memory": {
@@ -288,9 +288,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 77.6953125,
-                "min": 77.203125,
-                "max": 77.859375
+                "median": 79.234375,
+                "min": 79.1875,
+                "max": 81.44140625
               },
               "rss_source": "VmHWM"
             },
@@ -305,9 +305,9 @@
               "iterations_per_process": 5,
               "iterations": 15,
               "time_ms": {
-                "median": 395.014384,
-                "min": 340.684717,
-                "max": 469.202145
+                "median": 369.091826,
+                "min": 318.201955,
+                "max": 440.134565
               }
             },
             "memory": {
@@ -315,9 +315,9 @@
               "operations_per_process": 1,
               "warmup_per_process": 0,
               "peak_rss_mib": {
-                "median": 258.0078125,
-                "min": 257.2890625,
-                "max": 261.09375
+                "median": 258.33984375,
+                "min": 254.1796875,
+                "max": 260.30859375
               },
               "rss_source": "VmHWM"
             },
@@ -345,9 +345,9 @@
         "excludes": [
           "src/xyang.egg-info/ (generated packaging metadata, outside the counted root)"
         ],
-        "files": 87,
-        "physical_lines": 21031,
-        "code_lines": 16528
+        "files": 88,
+        "physical_lines": 21364,
+        "code_lines": 16825
       },
       "typescript": {
         "root": "ts/src",
@@ -355,9 +355,9 @@
         "excludes": [
           "*.d.ts"
         ],
-        "files": 91,
-        "physical_lines": 20132,
-        "code_lines": 18028
+        "files": 92,
+        "physical_lines": 20419,
+        "code_lines": 18306
       }
     }
   },
@@ -365,95 +365,95 @@
   "binary_size": {
     "zig": {
       "file": "xyang-zig",
-      "bytes": 1791848,
-      "sha256": "c8638fc0db581bc60766644f91adab11bdbdd945a1c0094d675eba7a0a57d1cd"
+      "bytes": 1829480,
+      "sha256": "232356b108a53dbf70abbbb5c536410cf13c61294f62d62a6c9f8bc1cf692b74"
     }
   },
   "zig_cli": {
     "samples": 5,
-    "binary_sha256": "c8638fc0db581bc60766644f91adab11bdbdd945a1c0094d675eba7a0a57d1cd",
+    "binary_sha256": "232356b108a53dbf70abbbb5c536410cf13c61294f62d62a6c9f8bc1cf692b74",
     "workloads": {
       "small": {
         "parse": {
           "wall_ms": {
-            "median": 2.108728,
-            "min": 2.079233,
-            "max": 2.269361
+            "median": 1.960242,
+            "min": 1.919815,
+            "max": 2.303993
           },
           "peak_rss_mib": {
-            "median": 2.8203125,
-            "min": 2.8203125,
-            "max": 2.9453125
+            "median": 2.7890625,
+            "min": 2.7890625,
+            "max": 2.9140625
           }
         },
         "validate": {
           "wall_ms": {
-            "median": 2.782537,
-            "min": 2.744659,
-            "max": 2.935358
+            "median": 2.62435,
+            "min": 2.535372,
+            "max": 2.859476
           },
           "peak_rss_mib": {
-            "median": 3.1953125,
-            "min": 3.1953125,
-            "max": 3.1953125
+            "median": 3.2890625,
+            "min": 3.2890625,
+            "max": 3.2890625
           }
         }
       },
       "large": {
         "parse": {
           "wall_ms": {
-            "median": 13.858573,
-            "min": 13.773564,
-            "max": 14.331937
+            "median": 13.428553,
+            "min": 12.99456,
+            "max": 13.593543
           },
           "peak_rss_mib": {
-            "median": 3.9453125,
-            "min": 3.9453125,
-            "max": 3.9453125
+            "median": 3.9140625,
+            "min": 3.9140625,
+            "max": 3.9140625
           }
         },
         "validate": {
           "wall_ms": {
-            "median": 263.128831,
-            "min": 260.202798,
-            "max": 267.3678
+            "median": 231.138646,
+            "min": 223.427873,
+            "max": 233.133074
           },
           "peak_rss_mib": {
-            "median": 107.1328125,
-            "min": 107.1328125,
-            "max": 107.1328125
+            "median": 107.1640625,
+            "min": 107.0390625,
+            "max": 107.1640625
           }
         }
       }
     },
     "startup": {
       "wall_ms": {
-        "median": 0.675932,
-        "min": 0.612886,
-        "max": 0.786099
+        "median": 0.584727,
+        "min": 0.542969,
+        "max": 0.644311
       },
       "peak_rss_mib": {
-        "median": 0.9453125,
-        "min": 0.9453125,
-        "max": 0.9453125
+        "median": 1.2265625,
+        "min": 1.2265625,
+        "max": 1.2265625
       }
     },
     "build": "ReleaseSafe"
   },
   "previous_release": {
     "schema_version": 2,
-    "generated_at": "2026-12-04T01:58:23+00:00",
+    "generated_at": "2026-12-04T02:47:15+00:00",
     "smoke": false,
     "environment": {
       "git": {
-        "commit": "db39a5e34abab12a6b9dfcc4cc97165c8e58f38a",
-        "describe": "v1.0.11",
+        "commit": "deba4cdedf57d30a94590cedf6b26026ff7e9106",
+        "describe": "v1.0.12",
         "dirty": false,
-        "release_tag": "v1.0.11"
+        "release_tag": "v1.0.12"
       },
       "versions": {
-        "python_package": "1.0.11",
-        "ts_package": "1.0.11"
+        "python_package": "1.0.12",
+        "ts_package": "1.0.12"
       },
       "runtimes": {
         "python": "CPython 3.12.16",
@@ -463,7 +463,7 @@
         "runner": "GitHub Actions ubuntu24 image 20261129.29.1 (X64)",
         "os": "Linux 7.0.0-1020-azure",
         "arch": "x86_64",
-        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
         "cpu_count": 4,
         "mem_total_gib": 15.6
       }
@@ -514,14 +514,14 @@
         "startup": {
           "processes": 10,
           "wall_ms": {
-            "median": 184.6529634999996,
-            "min": 182.77839099999937,
-            "max": 342.8392809999963
+            "median": 211.1065755000041,
+            "min": 202.53565499999837,
+            "max": 379.2292620000026
           },
           "peak_rss_mib": {
-            "median": 18.201171875,
-            "min": 18.13671875,
-            "max": 22.22265625
+            "median": 18.255859375,
+            "min": 18.12890625,
+            "max": 22.3203125
           },
           "rss_source": "VmHWM"
         },
@@ -534,9 +534,9 @@
                 "iterations_per_process": 30,
                 "iterations": 90,
                 "time_ms": {
-                  "median": 17.444581499999998,
-                  "min": 16.809645,
-                  "max": 26.251585
+                  "median": 16.845716,
+                  "min": 15.873329,
+                  "max": 34.319731
                 }
               },
               "memory": {
@@ -544,9 +544,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 19.8359375,
-                  "min": 19.796875,
-                  "max": 19.921875
+                  "median": 19.81640625,
+                  "min": 19.78515625,
+                  "max": 19.94140625
                 },
                 "rss_source": "VmHWM"
               },
@@ -561,9 +561,9 @@
                 "iterations_per_process": 50,
                 "iterations": 150,
                 "time_ms": {
-                  "median": 7.79027,
-                  "min": 7.659541,
-                  "max": 8.654438
+                  "median": 6.476834,
+                  "min": 6.278721,
+                  "max": 10.295045
                 }
               },
               "memory": {
@@ -571,9 +571,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 19.96875,
-                  "min": 19.953125,
-                  "max": 20.0859375
+                  "median": 20.04296875,
+                  "min": 19.99609375,
+                  "max": 20.1015625
                 },
                 "rss_source": "VmHWM"
               },
@@ -590,9 +590,9 @@
                 "iterations_per_process": 10,
                 "iterations": 30,
                 "time_ms": {
-                  "median": 95.305206,
-                  "min": 94.15435,
-                  "max": 108.168265
+                  "median": 92.0063265,
+                  "min": 88.225431,
+                  "max": 110.329712
                 }
               },
               "memory": {
@@ -600,9 +600,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 21.265625,
-                  "min": 21.12890625,
-                  "max": 21.2890625
+                  "median": 21.19140625,
+                  "min": 21.14453125,
+                  "max": 21.25390625
                 },
                 "rss_source": "VmHWM"
               },
@@ -617,9 +617,9 @@
                 "iterations_per_process": 5,
                 "iterations": 15,
                 "time_ms": {
-                  "median": 2155.656863,
-                  "min": 2125.533338,
-                  "max": 2179.803669
+                  "median": 1926.846082,
+                  "min": 1862.117065,
+                  "max": 2011.567378
                 }
               },
               "memory": {
@@ -627,9 +627,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 101.88671875,
-                  "min": 101.7890625,
-                  "max": 102.0234375
+                  "median": 101.79296875,
+                  "min": 101.69140625,
+                  "max": 101.796875
                 },
                 "rss_source": "VmHWM"
               },
@@ -644,14 +644,14 @@
         "startup": {
           "processes": 10,
           "wall_ms": {
-            "median": 39.236917499991364,
-            "min": 37.96384400001784,
-            "max": 41.26590000001329
+            "median": 43.96206799999902,
+            "min": 42.594969999996124,
+            "max": 45.874506999993514
           },
           "peak_rss_mib": {
             "median": 49.669921875,
-            "min": 49.62109375,
-            "max": 49.67578125
+            "min": 49.6171875,
+            "max": 49.68359375
           },
           "rss_source": "VmHWM"
         },
@@ -664,9 +664,9 @@
                 "iterations_per_process": 30,
                 "iterations": 90,
                 "time_ms": {
-                  "median": 9.6747935,
-                  "min": 8.024821,
-                  "max": 17.584197
+                  "median": 10.240251,
+                  "min": 8.184566,
+                  "max": 19.65709
                 }
               },
               "memory": {
@@ -674,9 +674,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 64.99609375,
-                  "min": 64.6796875,
-                  "max": 65.34375
+                  "median": 64.7890625,
+                  "min": 64.67578125,
+                  "max": 65.0859375
                 },
                 "rss_source": "VmHWM"
               },
@@ -691,9 +691,9 @@
                 "iterations_per_process": 50,
                 "iterations": 150,
                 "time_ms": {
-                  "median": 1.162952,
-                  "min": 0.794654,
-                  "max": 3.248278
+                  "median": 1.1955054999999999,
+                  "min": 0.736966,
+                  "max": 3.256582
                 }
               },
               "memory": {
@@ -701,9 +701,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 66.55859375,
-                  "min": 65.93359375,
-                  "max": 66.66796875
+                  "median": 66.4765625,
+                  "min": 65.84765625,
+                  "max": 67.08984375
                 },
                 "rss_source": "VmHWM"
               },
@@ -720,9 +720,9 @@
                 "iterations_per_process": 10,
                 "iterations": 30,
                 "time_ms": {
-                  "median": 49.762722499999995,
-                  "min": 40.523789,
-                  "max": 79.26058
+                  "median": 45.1485225,
+                  "min": 40.922918,
+                  "max": 66.141491
                 }
               },
               "memory": {
@@ -730,9 +730,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 81.875,
-                  "min": 78.58203125,
-                  "max": 82.84765625
+                  "median": 77.6953125,
+                  "min": 77.203125,
+                  "max": 77.859375
                 },
                 "rss_source": "VmHWM"
               },
@@ -747,9 +747,9 @@
                 "iterations_per_process": 5,
                 "iterations": 15,
                 "time_ms": {
-                  "median": 352.883886,
-                  "min": 325.765896,
-                  "max": 439.236734
+                  "median": 395.014384,
+                  "min": 340.684717,
+                  "max": 469.202145
                 }
               },
               "memory": {
@@ -757,9 +757,9 @@
                 "operations_per_process": 1,
                 "warmup_per_process": 0,
                 "peak_rss_mib": {
-                  "median": 259.1484375,
-                  "min": 258.26171875,
-                  "max": 259.70703125
+                  "median": 258.0078125,
+                  "min": 257.2890625,
+                  "max": 261.09375
                 },
                 "rss_source": "VmHWM"
               },
@@ -788,8 +788,8 @@
             "src/xyang.egg-info/ (generated packaging metadata, outside the counted root)"
           ],
           "files": 87,
-          "physical_lines": 21021,
-          "code_lines": 16520
+          "physical_lines": 21031,
+          "code_lines": 16528
         },
         "typescript": {
           "root": "ts/src",
@@ -798,8 +798,8 @@
             "*.d.ts"
           ],
           "files": 91,
-          "physical_lines": 20123,
-          "code_lines": 18019
+          "physical_lines": 20132,
+          "code_lines": 18028
         }
       }
     },
@@ -807,77 +807,77 @@
     "binary_size": {
       "zig": {
         "file": "xyang-zig",
-        "bytes": 1791208,
-        "sha256": "61b3fb3da17258ba99e8a27088cf544a439b1fb1a24d14169c5f309f88349c83"
+        "bytes": 1791848,
+        "sha256": "c8638fc0db581bc60766644f91adab11bdbdd945a1c0094d675eba7a0a57d1cd"
       }
     },
     "zig_cli": {
       "samples": 5,
-      "binary_sha256": "61b3fb3da17258ba99e8a27088cf544a439b1fb1a24d14169c5f309f88349c83",
+      "binary_sha256": "c8638fc0db581bc60766644f91adab11bdbdd945a1c0094d675eba7a0a57d1cd",
       "workloads": {
         "small": {
           "parse": {
             "wall_ms": {
-              "median": 1.955746,
-              "min": 1.927913,
-              "max": 2.106257
+              "median": 2.108728,
+              "min": 2.079233,
+              "max": 2.269361
             },
             "peak_rss_mib": {
-              "median": 2.84765625,
-              "min": 2.84765625,
-              "max": 2.97265625
+              "median": 2.8203125,
+              "min": 2.8203125,
+              "max": 2.9453125
             }
           },
           "validate": {
             "wall_ms": {
-              "median": 2.611642,
-              "min": 2.528957,
-              "max": 2.71767
+              "median": 2.782537,
+              "min": 2.744659,
+              "max": 2.935358
             },
             "peak_rss_mib": {
-              "median": 3.22265625,
-              "min": 3.22265625,
-              "max": 3.22265625
+              "median": 3.1953125,
+              "min": 3.1953125,
+              "max": 3.1953125
             }
           }
         },
         "large": {
           "parse": {
             "wall_ms": {
-              "median": 13.142637,
-              "min": 12.987325,
-              "max": 13.801647
+              "median": 13.858573,
+              "min": 13.773564,
+              "max": 14.331937
             },
             "peak_rss_mib": {
-              "median": 3.97265625,
-              "min": 3.97265625,
-              "max": 3.97265625
+              "median": 3.9453125,
+              "min": 3.9453125,
+              "max": 3.9453125
             }
           },
           "validate": {
             "wall_ms": {
-              "median": 222.473095,
-              "min": 217.295638,
-              "max": 227.866476
+              "median": 263.128831,
+              "min": 260.202798,
+              "max": 267.3678
             },
             "peak_rss_mib": {
-              "median": 107.16015625,
-              "min": 107.16015625,
-              "max": 107.16015625
+              "median": 107.1328125,
+              "min": 107.1328125,
+              "max": 107.1328125
             }
           }
         }
       },
       "startup": {
         "wall_ms": {
-          "median": 0.563203,
-          "min": 0.556801,
-          "max": 0.679881
+          "median": 0.675932,
+          "min": 0.612886,
+          "max": 0.786099
         },
         "peak_rss_mib": {
-          "median": 0.97265625,
-          "min": 0.97265625,
-          "max": 0.97265625
+          "median": 0.9453125,
+          "min": 0.9453125,
+          "max": 0.9453125
         }
       },
       "build": "ReleaseSafe"
