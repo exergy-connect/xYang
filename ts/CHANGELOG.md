@@ -9,6 +9,10 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+### Added
+
+- `validate --emit-config=c|zig|rust` generates source constants from validated datastore values and schema defaults; `--emit-path` selects an atomic file destination or stdout. Zig source uses nested namespaces such as `config.server.port`.
+
 ## [1.0.12] — 2026-12-03
 
 ### Added

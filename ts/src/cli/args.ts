@@ -9,6 +9,8 @@ export type CommonCliArgs = {
 };
 
 export type ValidateCliArgs = CommonCliArgs & AnnotationOptions & {
+  emitConfig?: "c" | "zig" | "rust";
+  emitPath?: string;
   anydataValidation: AnydataValidationCli;
   anydataModulePaths: string[];
   format: "text" | "json";
@@ -163,6 +165,18 @@ const validateCommand: CliCommand<ValidateState> = {
   options: [
     includePathOption(),
     ...annotationOptions<ValidateState>(),
+    { name: "--emit-config", metavar: "c|zig|rust", takesValue: true,
+      help: "Generate source constants, including schema defaults, after validation.",
+      apply(state, value) {
+        if (value !== "c" && value !== "zig" && value !== "rust") throw new CliUsageError("--emit-config must be c, zig, or rust");
+        state.emitConfig = value;
+      } },
+    { name: "--emit-path", metavar: "PATH", takesValue: true,
+      help: "Generated source destination; omitted or '-' writes to stdout. Requires --emit-config.",
+      apply(state, value) {
+        if (!value) throw new CliUsageError("Missing path after --emit-path");
+        state.emitPath = value;
+      } },
     {
       name: "--native-json",
       takesValue: false,
@@ -351,7 +365,14 @@ function collectPositionals<S>(command: CliCommand<S>, rest: readonly string[], 
   const positional: string[] = [];
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i]!;
-    const option = byName.get(arg);
+    const equals = arg.indexOf("=");
+    const optionName = equals >= 0 ? arg.slice(0, equals) : arg;
+    const option = byName.get(optionName);
+    if (equals >= 0 && option && !option.takesValue) throw new CliUsageError(`unrecognized argument: ${arg}`);
+    if (equals >= 0 && option?.takesValue) {
+      option.apply(state, arg.slice(equals + 1));
+      continue;
+    }
     if (option) {
       if (option.takesValue) {
         const value = rest[i + 1];
@@ -429,6 +450,8 @@ export function parseValidateArgs(rest: string[]): ValidateCliArgs {
     contextFile: undefined
   };
   const positional = collectPositionals(validateCommand, rest, state);
+  if (state.emitPath !== undefined && state.emitConfig === undefined) throw new CliUsageError("--emit-path requires --emit-config");
+  if (state.emitConfig && (state.rpc !== undefined || state.action !== undefined)) throw new CliUsageError("--emit-config applies only to datastore data");
   if (positional.length > 2 &&
       (state.flat || state.rpc !== undefined || state.action !== undefined ||
         positional.slice(1).includes("-"))) {

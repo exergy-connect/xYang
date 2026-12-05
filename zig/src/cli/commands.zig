@@ -71,7 +71,7 @@ pub const COMMANDS = [_]Command{
         .summary = "Validate instance data against a YANG module",
         .usage = "usage: " ++ PROG ++ " validate [-h] [--include-path DIR] [--format {text,json}] [--input-format flat] [--native-json]\n" ++
             "                      [--canonical] [--rpc NAME] [--action PATH] [--output]\n" ++
-            "                      [--context FILE]\n" ++
+            "                      [--context FILE] [--emit-config {c,zig,rust}] [--emit-path PATH]\n" ++
             "                      [--features JSON] [--anydata-validation {off,complete,candidate}]\n" ++
             "                      [--anydata-module PATH]\n" ++
             "                      yang_file [data_file ...]\n",
@@ -111,6 +111,9 @@ pub const COMMANDS = [_]Command{
         \\                                /module:list=key/action. Mutually exclusive with --rpc.
         \\                                Needs --context containing that instance. Default
         \\                                direction: input
+        \\  --emit-config {c,zig,rust}     Generate source constants, including schema defaults, after validation
+        \\  --emit-path PATH              Generated source destination; omitted or '-' writes to stdout.
+        \\                                Requires --emit-config
         \\  --output                      With --rpc or --action, validate the output instead of
         \\                                the input. Requires --rpc or --action. Default: input
         \\  --context FILE                With --rpc or --action, JSON or YAML server data.
@@ -152,6 +155,7 @@ pub const COMMANDS = [_]Command{
             .{ .long = "--action", .metavar = "PATH" },                                                                                  .{ .long = "--output" },
             .{ .long = "--context", .metavar = "FILE" },                                                                                 .{ .long = "--features", .metavar = "JSON" },
             .{ .long = "--anydata-validation", .metavar = "{off,complete,candidate}", .choices = &.{ "off", "complete", "candidate" } }, .{ .long = "--anydata-module", .metavar = "PATH", .repeat = true },
+            .{ .long = "--emit-config", .metavar = "{c,zig,rust}", .choices = &.{ "c", "zig", "rust" } },                                .{ .long = "--emit-path", .metavar = "PATH" },
         },
         .positionals = &.{ .{ .name = "yang_file" }, .{ .name = "data_file", .optional = true, .rest = true } },
         .run = runValidate,
@@ -459,6 +463,10 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
     const rpc = parsed.value("--rpc");
     const action = parsed.value("--action");
     const context = parsed.value("--context");
+    const emit = parsed.value("--emit-config");
+    const emit_path = parsed.value("--emit-path");
+    if (emit_path != null and emit == null) return fail(ctx, "--emit-path requires --emit-config", .{});
+    if (emit != null and (rpc != null or action != null)) return fail(ctx, "--emit-config applies only to datastore data", .{});
     const flat = parsed.value("--input-format") != null;
     const data_files = parsed.rest.items;
     const data_file = if (data_files.len > 0) data_files[0] else null;
@@ -531,7 +539,7 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
             break :blk decoded.data;
         },
         .invalid => |issue| {
-            if (json_output) {
+            if (json_output and emit == null) {
                 try ctx.out.writeAll("{\"valid\": false, \"errors\": [");
                 try writeIssue(ctx.out, issue.path, issue.code, issue.message, "data", issue.line);
                 try ctx.out.writeAll("]}\n");
@@ -589,6 +597,30 @@ fn runValidate(ctx: Io, _: *const Command, parsed: *const args_mod.Parsed) anyer
         else => return err,
     };
 
+    if (emit) |target| {
+        for (result.warnings) |w| try ctx.err.print("Warning: {s}: {s}\n", .{ w.pointer, w.message });
+        if (!result.valid()) {
+            try ctx.err.writeAll("Validation failed:\n");
+            for (result.errors) |e| try ctx.err.print("  {s}: {s}\n", .{ e.pointer, e.message });
+            return 1;
+        }
+        var generator: xyang.config.Generator = .{ .a = ctx.arena, .module = module };
+        const source = generator.generate(data, std.meta.stringToEnum(xyang.config.Target, target).?, .{
+            .native_json = parsed.flag("--native-json"),
+            .enabled_features = features,
+        }) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => return fail(ctx, "{s}", .{generator.message}),
+        };
+        if (emit_path) |destination| {
+            if (!std.mem.eql(u8, destination, "-")) {
+                writeConfig(ctx, destination, source) catch |err| return fail(ctx, "{s}: {t}", .{ destination, err });
+                return 0;
+            }
+        }
+        try ctx.out.writeAll(source);
+        return 0;
+    }
     if (json_output) {
         for (result.warnings) |w| {
             try ctx.err.writeAll("Warning: ");
@@ -777,4 +809,14 @@ fn resolvePath(ctx: Io, p: []const u8) ![]const u8 {
         const cwd = try std.process.currentPathAlloc(ctx.io, ctx.arena);
         return std.Io.Dir.path.resolveAlloc(ctx.arena, &.{ cwd, p });
     };
+}
+
+fn writeConfig(ctx: Io, destination: []const u8, source: []const u8) !void {
+    var atomic = try std.Io.Dir.cwd().createFileAtomic(ctx.io, destination, .{ .replace = true });
+    defer atomic.deinit(ctx.io);
+    var buffer: [4096]u8 = undefined;
+    var writer = atomic.file.writer(ctx.io, &buffer);
+    try writer.interface.writeAll(source);
+    try writer.flush();
+    try atomic.replace(ctx.io);
 }

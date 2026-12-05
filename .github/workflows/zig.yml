@@ -20,6 +20,7 @@ on:
     paths:
       - "zig/**"
       - "tests/cases/**"
+      - "tests/fixtures/config/**"
       - ".github/workflows/zig.yml"
   pull_request:
   workflow_dispatch:
@@ -62,7 +63,7 @@ jobs:
             echo "zig=true" >> "$GITHUB_OUTPUT"
           else
             echo "benchmark=false" >> "$GITHUB_OUTPUT"
-            if printf '%s\n' "$files" | grep -qE '^(zig/|tests/cases/)'; then
+            if printf '%s\n' "$files" | grep -qE '^(zig/|tests/cases/|tests/fixtures/config/)'; then
               echo "zig=true" >> "$GITHUB_OUTPUT"
             else
               echo "zig=false" >> "$GITHUB_OUTPUT"
@@ -124,6 +125,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
+
+      - name: Configuration emission contracts
+        working-directory: zig
+        run: node --test tests/config.test.mjs
 
       - name: Build freestanding Wasm and test the host API
         working-directory: zig
