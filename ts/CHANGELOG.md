@@ -9,6 +9,8 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+## [1.0.13] — 2026-12-04
+
 ### Added
 
 - `validate --emit-config=c|zig|rust` generates source constants from validated datastore values and schema defaults; `--emit-path` selects an atomic file destination or stdout. Zig source uses nested namespaces such as `config.server.port`.
@@ -370,7 +372,8 @@ Initial TypeScript implementation (`xyang-ts` CLI); not published to npm under t
 - XPath tokenizer, parser, and evaluator used by `must`, `when`, and leafref paths.
 - Browser bundle (`dist/index.umd.min.global.js`) and Vitest suite under `test/`.
 
-[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.12...HEAD
+[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.13...HEAD
+[1.0.13]: https://github.com/exergy-connect/xYang/compare/v1.0.12...v1.0.13
 [1.0.12]: https://github.com/exergy-connect/xYang/compare/v1.0.11...v1.0.12
 [1.0.11]: https://github.com/exergy-connect/xYang/compare/v1.0.10...v1.0.11
 [1.0.10]: https://github.com/exergy-connect/xYang/compare/v1.0.9...v1.0.10
