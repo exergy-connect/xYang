@@ -60,6 +60,22 @@ npx xyang-ts convert module.yang
 
 For a standalone executable without a Node.js install, use the Zig `xyang-zig` binary. Download and build instructions are in the [project README](https://github.com/exergy-connect/xYang#standalone-binary). Its flags match `xyang`; `convert` writes a `.yang.json` file (or `-o PATH`) rather than printing JSON Schema to stdout like `xyang-ts convert`.
 
+### Generate configuration constants
+
+`xyang validate`, `xyang-ts validate`, and `xyang-zig validate` can emit C, Zig, or Rust source after validating datastore input:
+
+```bash
+xyang validate model.yang instance.json --emit-config=zig --emit-path=config.zig
+xyang-ts validate model.yang instance.json --emit-config=c --emit-path=config.h
+xyang validate model.yang instance.json --emit-config=rust > config.rs
+```
+
+`--emit-path` defaults to stdout; `-` also selects stdout. Diagnostics go to stderr, and validation or generation failures leave an existing destination untouched. Generation includes schema defaults automatically: explicit values take precedence, typedef defaults are inherited, absent non-presence containers are traversed, and only the selected choice case contributes defaults. Absent presence containers and list entries are never created. Enabled features also apply to defaults. Empty leaf-lists use applicable schema defaults.
+
+Zig output uses nested namespaces: import `config.zig` as `config` and access `config.server.port`. YANG names that require quoting remain exact, such as `config.server.@"max-connections"`. C and Rust use path-qualified names: `/server/port` becomes `config_server__port` in C and `CONFIG_SERVER__PORT` in Rust. Their punctuation becomes underscores; name collisions fail explicitly. Integer widths follow the resolved YANG type; booleans and `empty` become booleans. Strings, enumeration, identityref, bits, binary, and exact decimal64 values become string constants. Leaf-lists become typed arrays (C adds `__count`; an empty C array uses an excluded sentinel). Lists emit `count` and `item_0`, `item_1`, etc. within their Zig namespace; C/Rust join those path segments with `__`. Present presence containers emit a `present` marker.
+
+This initial emitter rejects `when` conditions, union and leafref types, instance-identifiers, and populated anydata/anyxml nodes rather than dropping or guessing values. RPC/action emission is not supported. C output uses `static const` declarations; Zig and Rust output uses `pub const` declarations.
+
 ## Browser
 
 ```typescript

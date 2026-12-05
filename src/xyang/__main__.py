@@ -243,6 +243,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     validate_parser.add_argument("yang_file", type=Path, help="Path to .yang file")
+    validate_parser.add_argument("--emit-config", choices=("c", "zig", "rust"),
+                                 help="Generate source constants, including schema defaults, after validation")
+    validate_parser.add_argument("--emit-path", metavar="PATH",
+                                 help="Generated source destination; omitted or '-' writes to stdout. Requires --emit-config")
+
     validate_parser.add_argument(
         "data_files",
         type=Path,
@@ -448,6 +453,10 @@ def main() -> int:
         if not p.exists():
             print(f"Error: file not found: {p}", file=sys.stderr)
             return 2
+        if args.emit_path is not None and args.emit_config is None:
+            parser.error("--emit-path requires --emit-config")
+        if args.emit_config and (args.rpc is not None or args.action is not None):
+            parser.error("--emit-config applies only to datastore data")
         flat = args.input_format == "flat"
         data_files = args.data_files
         data_path = data_files[0] if data_files else None
@@ -518,6 +527,17 @@ def main() -> int:
                 result = validator.validate_flat(
                     raw, allow_jsonld=args.allow_jsonld, allow_json_schema=args.allow_json_schema,
                 )
+                if args.emit_config:
+                    for issue in result["warnings"]:
+                        print(f"Warning: {issue['path']}: {issue['message']}", file=sys.stderr)
+                    if not result["valid"]:
+                        print(_json_validation_report(result), file=sys.stderr)
+                        return 1
+                    from .encoding.instance import decode_flat
+                    from .config import emit_config, write_config
+                    data, _ = decode_flat(raw, module)
+                    write_config(emit_config(module, data, args.emit_config, features=features), args.emit_path)
+                    return 0
                 if args.format == "json":
                     print(_json_validation_report(result))
                 elif result["valid"]:
@@ -562,6 +582,17 @@ def main() -> int:
             native_json = args.native_json or yaml_input
             if args.canonical:
                 operation["canonical"] = True
+            if args.emit_config:
+                result = validator.validate_detailed(data, native_json=native_json, allow_jsonld=args.allow_jsonld,
+                    allow_json_schema=args.allow_json_schema, **operation)
+                for warning in result["warnings"]:
+                    print(f"Warning: {warning['path']}: {warning['message']}", file=sys.stderr)
+                if not result["valid"]:
+                    print(_json_validation_report(result), file=sys.stderr)
+                    return 1
+                from .config import emit_config, write_config
+                write_config(emit_config(module, data, args.emit_config, native_json=native_json, features=features), args.emit_path)
+                return 0
             output_format = args.format or ("json" if yaml_input else "text")
             if output_format == "json":
                 result = validator.validate_detailed(data, native_json=native_json, allow_jsonld=args.allow_jsonld, allow_json_schema=args.allow_json_schema, **operation)

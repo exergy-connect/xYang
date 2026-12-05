@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python, TypeScript, and Zig `validate --emit-config=c|zig|rust` generate source constants from validated datastore values and schema defaults; `--emit-path` selects an atomic file destination or stdout. Zig source uses nested namespaces such as `config.server.port`.
+
 ## [1.0.12] — 2026-12-03
 
 ### Added

@@ -1,0 +1,37 @@
+module config-test {
+  yang-version 1.1;
+  namespace "urn:config-test";
+  prefix ct;
+  feature extra;
+  typedef port-type { type uint16; default 8080; }
+  typedef inherited-port { type port-type; }
+  typedef tag-type { type string; default one; }
+  grouping labels { leaf-list labels { type string; } }
+  container server {
+    leaf port { type inherited-port; }
+    leaf max-connections { type uint16; default 10; }
+    leaf const { type uint8; default 3; }
+    leaf u16 { type uint8; default 2; }
+    leaf enabled { type boolean; default true; }
+    leaf title { type string; default 'héllo'; }
+    leaf limit { type uint64; default 18446744073709551615; }
+    leaf low { type int64; default -9223372036854775808; }
+    leaf ratio { type decimal64 { fraction-digits 2; } default "1.25"; }
+    leaf mode { type enumeration { enum fast; enum slow; } default fast; }
+    leaf optional { type string; }
+    leaf gated { if-feature extra; type uint8; default 7; }
+    leaf-list tags { type tag-type; }
+    leaf-list numbers { type uint16; }
+    uses labels {
+      refine labels { default alpha; default beta; }
+    }
+    container nested { leaf size { type uint32; default 4; } }
+    container optional-container { presence "enabled"; leaf size { type uint8; default 9; } }
+    list peers { key name; leaf name { type string; } leaf port { type uint16; default 90; } }
+    choice transport {
+      default tcp;
+      case tcp { leaf tcp-port { type uint16; default 80; } }
+      case unix { leaf socket { type string; default "/tmp/config"; } }
+    }
+  }
+}

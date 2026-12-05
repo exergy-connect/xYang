@@ -1,3 +1,4 @@
+import { emitConfig, writeConfig } from "./config";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
@@ -47,7 +48,7 @@ function writeJsonWarnings(warnings: ValidationIssue[]): void {
 }
 
 function runValidate(rest: string[]): number {
-  const { includePaths, positional, anydataValidation, anydataModulePaths, format, flat, features, nativeJson, canonical, rpc, action, output, contextFile, allowJsonld, allowJsonSchema } =
+  const { emitConfig: configTarget, emitPath, includePaths, positional, anydataValidation, anydataModulePaths, format, flat, features, nativeJson, canonical, rpc, action, output, contextFile, allowJsonld, allowJsonSchema } =
     parseValidateArgs(rest);
   const yangFile = positional[0];
   if (!yangFile) {
@@ -124,6 +125,14 @@ function runValidate(rest: string[]): number {
       const { line, path, code, message } = error;
       report = { valid: false, errors: [{ line, path, code, message }] };
     }
+    if (configTarget) {
+      if (!report.valid) {
+        process.stderr.write(`${JSON.stringify(report)}\n`);
+        return 1;
+      }
+      writeConfig(emitConfig(module, decodeFlat(raw, module).data, configTarget, { features: enabled }), emitPath);
+      return 0;
+    }
     if (format === "json") {
       process.stdout.write(`${JSON.stringify(report)}\n`);
     } else if (report.valid) {
@@ -158,6 +167,16 @@ function runValidate(rest: string[]): number {
       }
     }
     data = Object.fromEntries(members);
+  }
+  if (configTarget) {
+    const detailed = validator.validateDetailed(data, { nativeJson, canonical, allowJsonld, allowJsonSchema });
+    writeJsonWarnings(detailed.warnings);
+    if (!detailed.valid) {
+      process.stderr.write(`${JSON.stringify({ valid: false, errors: detailed.errors })}\n`);
+      return 1;
+    }
+    writeConfig(emitConfig(module, data, configTarget, { nativeJson, features: enabled }), emitPath);
+    return 0;
   }
   if (format === "json") {
     const detailed = validator.validateDetailed(data, { nativeJson, canonical, allowJsonld, allowJsonSchema, ...operation });

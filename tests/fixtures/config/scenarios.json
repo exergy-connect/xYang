@@ -1,0 +1,55 @@
+[
+  {
+    "name": "defaults",
+    "data": {}
+  },
+  {
+    "name": "explicit",
+    "data": {
+      "config-test:server": {
+        "port": 0,
+        "enabled": false,
+        "title": "雪\n\"\\\u0000?",
+        "limit": "18446744073709551614",
+        "ratio": "1.01",
+        "tags": [
+          "a",
+          "b"
+        ],
+        "numbers": [],
+        "optional-container": {},
+        "peers": [
+          {
+            "name": "peer-1"
+          }
+        ],
+        "socket": "/run/service",
+        "labels": []
+      }
+    }
+  },
+  {
+    "name": "features",
+    "data": {},
+    "features": {
+      "config-test": []
+    }
+  },
+  {
+    "name": "native",
+    "native_json": true,
+    "data": {
+      "server": {
+        "peers": {
+          "peer-1": {
+            "port": 0
+          }
+        },
+        "numbers": [
+          0,
+          65535
+        ]
+      }
+    }
+  }
+]
