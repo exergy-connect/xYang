@@ -9,6 +9,12 @@ For the Python `xyang` package, see the repository root [CHANGELOG.md](../CHANGE
 
 ## [Unreleased]
 
+## [1.0.14] — 2026-12-10
+
+### Fixed
+
+- Configuration emission evaluates YANG `when` conditions, including those on augments. A false condition suppresses the node and its schema defaults and rejects data supplied for that node. ([#311](https://github.com/exergy-connect/xYang/issues/311))
+
 ## [1.0.13] — 2026-12-04
 
 ### Added
@@ -372,7 +378,8 @@ Initial TypeScript implementation (`xyang-ts` CLI); not published to npm under t
 - XPath tokenizer, parser, and evaluator used by `must`, `when`, and leafref paths.
 - Browser bundle (`dist/index.umd.min.global.js`) and Vitest suite under `test/`.
 
-[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.13...HEAD
+[Unreleased]: https://github.com/exergy-connect/xYang/compare/v1.0.14...HEAD
+[1.0.14]: https://github.com/exergy-connect/xYang/compare/v1.0.13...v1.0.14
 [1.0.13]: https://github.com/exergy-connect/xYang/compare/v1.0.12...v1.0.13
 [1.0.12]: https://github.com/exergy-connect/xYang/compare/v1.0.11...v1.0.12
 [1.0.11]: https://github.com/exergy-connect/xYang/compare/v1.0.10...v1.0.11
