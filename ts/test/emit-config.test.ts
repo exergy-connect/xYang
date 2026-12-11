@@ -33,7 +33,6 @@ it.each([
 
 it.each([
   ['leaf x { type union { type uint8; type string; } }', { x: "text" }, "unsupported config type union"],
-  ['leaf x { when "true()"; type uint8; default 1; }', {}, "does not yet support when"],
   ['leaf a-b { type string; } leaf a_b { type string; }', { "a-b": "x", a_b: "y" }, "identifier collision"],
   ['leaf a { type string; } leaf A { type string; }', { a: "x", A: "y" }, "identifier collision"]
 ])("rejects unsupported config %s", (body, data, error) => {
@@ -94,4 +93,11 @@ describe("config CLI", () => {
 it("rejects an invalid inherited default", () => {
   const schema = new YangParser().parseString('module m { namespace "urn:m"; prefix m; typedef port { type uint8; default 256; } leaf x { type port; } }');
   expect(() => emitConfig(schema, {}, "zig")).toThrow("invalid schema default");
+});
+
+it("uses when to control emission and defaults", () => {
+  const schema = new YangParser().parseString(`module m { namespace "urn:m"; prefix m; leaf gate { type string; } leaf x { when "../gate = 'yes'"; type uint8; default 3; } }`);
+  expect(emitConfig(schema, { gate: "yes" }, "zig")).toContain("pub const x: u8 = 3;");
+  expect(emitConfig(schema, { gate: "no" }, "zig")).not.toContain("pub const x");
+  expect(() => emitConfig(schema, { gate: "no", x: 4 }, "zig")).toThrow("not allowed by when");
 });

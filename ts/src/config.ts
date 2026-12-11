@@ -7,6 +7,9 @@ import { ExactDecimal } from "./types";
 import { iterInstance, projectInstance } from "./encoding";
 import { resolveTypedef, TypeChecker } from "./validator/type-checker";
 import { buildEnabledFeaturesMap, stmtIfFeaturesSatisfied } from "./validator/if-feature-eval";
+import { modulePrefixResolver } from "./core/ast";
+import { bindXPathPrefixes, parseXPath, xpathPrefixes } from "./xpath/parser";
+import { XPathEvaluator, type XPathNode } from "./xpath/evaluator";
 
 export type ConfigTarget = "c" | "zig" | "rust";
 type Scalar = string | bigint | boolean;
@@ -36,6 +39,26 @@ export function configConstants(module: YangModule, data: unknown, options: {
   const enabled = buildEnabledFeaturesMap(module, options.features);
   const checker = new TypeChecker(module, { enabledByModule: enabled });
   const out: Constant[] = [];
+  const rootNode: XPathNode = { data: projected, schema: module, parent: null };
+  const evaluator = new XPathEvaluator();
+  const whenActive = (stmt: YangStatement, parentNode: XPathNode, currentNode: XPathNode, here: string[], present: boolean): boolean => {
+    if (!stmt.when) return true;
+    const when = stmt.when as Record<string, unknown>;
+    const expression = typeof when.expression === "string" ? when.expression : "";
+    try {
+      const ast = parseXPath(expression);
+      const recorded = when.xpath_prefixes as Record<string, string> | undefined;
+      if (xpathPrefixes(ast).size) bindXPathPrefixes(ast, recorded ? prefix => recorded[prefix] : modulePrefixResolver(module), expression);
+      const node = when.evaluate_with_parent_context === true ? parentNode : currentNode;
+      const result = evaluator.eval(ast, { current: node, root: rootNode }, node);
+      const allowed = Array.isArray(result) ? result.length > 0 : typeof result === "boolean" ? result : typeof result === "number" ? result !== 0 && !Number.isNaN(result) : typeof result === "string" ? result.length > 0 : result != null;
+      if (!allowed && present) throw new Error(`/${here.join("/")}: node is not allowed by when condition`);
+      return allowed;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("node is not allowed")) throw error;
+      throw new Error(`/${here.join("/")}: error evaluating when expression`);
+    }
+  };
   const active = (stmt: YangStatement): boolean => stmtIfFeaturesSatisfied(stmt.if_features, module, enabled, stmt.included_from);
   const owner = (stmt: YangStatement, parent: string): string => stmt.defining_module || parent;
   const member = (obj: Record<string, unknown>, stmt: YangStatement, parent: string): string | undefined => {
@@ -43,23 +66,26 @@ export function configConstants(module: YangModule, data: unknown, options: {
     const mod = owner(stmt, parent);
     return [mod === parent ? name : `${mod}:${name}`, `${mod}:${name}`].find(k => Object.hasOwn(obj, k));
   };
-  function children(schema: { statements: YangStatement[] }, obj: Record<string, unknown>, parent: string): YangStatement[] {
+  function children(schema: { statements: YangStatement[] }, obj: Record<string, unknown>, parent: string, parentNode: XPathNode, path: string[]): YangStatement[] {
     const result: YangStatement[] = [];
     for (const stmt of schema.statements) {
       if (!active(stmt)) continue;
-      if (["choice", "case"].includes(stmt.keyword ?? "") && stmt.when) throw new Error(`${stmt.name}: config emission does not yet support when`);
       if (stmt.keyword === "choice") {
         const cases = stmt.statements;
-        let selected = cases.filter(c => children(c, obj, parent).some(child => member(obj, child, parent) !== undefined));
+        let selected = cases.filter(c => children(c, obj, parent, parentNode, path).some(child => member(obj, child, parent) !== undefined));
+        if (stmt.when && !whenActive(stmt, parentNode, parentNode, [...path, stmt.name ?? "choice"], selected.length > 0)) continue;
         if (!selected.length) selected = cases.filter(c => c.name === stmt.default);
-        for (const c of selected) if (active(c)) result.push(...children(c, obj, parent));
-      } else if (stmt.keyword === "case") result.push(...children(stmt, obj, parent));
+        for (const c of selected) {
+          const hasData = children(c, obj, parent, parentNode, path).some(child => member(obj, child, parent) !== undefined);
+          if (active(c) && whenActive(c, parentNode, parentNode, [...path, c.name ?? "case"], hasData)) result.push(...children(c, obj, parent, parentNode, path));
+        }
+      } else if (stmt.keyword === "case") result.push(...children(stmt, obj, parent, parentNode, path));
       else if (dataKinds.has(stmt.keyword ?? "")) result.push(stmt);
     }
     return result;
   }
-  function walk(schema: { statements: YangStatement[] }, obj: Record<string, unknown>, path: string[], parent: string): void {
-    const statements = children(schema, obj, parent);
+  function walk(schema: { statements: YangStatement[] }, obj: Record<string, unknown>, path: string[], parent: string, parentNode: XPathNode): void {
+    const statements = children(schema, obj, parent, parentNode, path);
     const recognized = new Set(statements.map(stmt => member(obj, stmt, parent)));
     const unknown = Object.keys(obj).filter(key => !recognized.has(key));
     if (unknown.length) throw new Error(`/${path.join("/")}: unsupported config members: ${unknown.sort().join(", ")}`);
@@ -68,17 +94,21 @@ export function configConstants(module: YangModule, data: unknown, options: {
       const here = [...path, mod === parent ? stmt.name! : `${mod}:${stmt.name}`];
       const key = member(obj, stmt, parent);
       let value = key === undefined ? undefined : obj[key];
-      if (stmt.when) throw new Error(`/${here.join("/")}: config emission does not yet support when`);
+      const currentNode: XPathNode = { data: value, schema: stmt, parent: parentNode };
+      if (stmt.keyword === "list" && key !== undefined) {
+        for (const entry of value as Record<string, unknown>[])
+          whenActive(stmt, parentNode, { data: entry, schema: stmt, parent: parentNode }, here, true);
+      } else if (!whenActive(stmt, parentNode, currentNode, here, key !== undefined)) continue;
       if (stmt.keyword === "container") {
         if (key !== undefined && stmt.presence !== undefined) out.push({ path: [...here, "present"], kind: "boolean", value: true, array: false });
-        if (key !== undefined || stmt.presence === undefined) walk(stmt, (value ?? {}) as Record<string, unknown>, here, mod);
+        if (key !== undefined || stmt.presence === undefined) walk(stmt, (value ?? {}) as Record<string, unknown>, here, mod, currentNode);
         continue;
       }
       if (stmt.keyword === "list") {
         if (key !== undefined) {
           const entries = value as Record<string, unknown>[];
           out.push({ path: [...here, "count"], kind: "uint64", value: BigInt(entries.length), array: false });
-          entries.forEach((entry, i) => walk(stmt, entry, [...here, `item_${i}`], mod));
+          entries.forEach((entry, i) => walk(stmt, entry, [...here, `item_${i}`], mod, { data: entry, schema: stmt, parent: parentNode }));
         }
         continue;
       }
@@ -121,7 +151,7 @@ export function configConstants(module: YangModule, data: unknown, options: {
       out.push({ path: here, kind, value: decoded, array });
     }
   }
-  walk(module, projected as Record<string, unknown>, [], module.name ?? "");
+  walk(module, projected as Record<string, unknown>, [], module.name ?? "", rootNode);
   return out;
 }
 
