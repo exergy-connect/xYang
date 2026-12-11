@@ -76,7 +76,6 @@ def test_flat_config(monkeypatch, capsys):
 
 @pytest.mark.parametrize("body,data,error", [
     ('leaf x { type union { type uint8; type string; } }', {"x": "text"}, "unsupported config type union"),
-    ('leaf x { when "true()"; type uint8; default 1; }', {}, "does not yet support when"),
     ('leaf a-b { type string; } leaf a_b { type string; }', {"a-b": "x", "a_b": "y"}, "identifier collision"),
     ('leaf a { type string; } leaf A { type string; }', {"a": "x", "A": "y"}, "identifier collision"),
 ])
@@ -104,3 +103,13 @@ def test_invalid_inherited_default(tmp_path):
     schema.write_text('module m { namespace "urn:m"; prefix m; typedef port { type uint8; default 256; } leaf x { type port; } }')
     with pytest.raises(ValueError, match="invalid schema default"):
         emit_config(parse_yang_file(str(schema)), {}, "zig")
+
+
+def test_when_controls_emission_and_defaults(tmp_path):
+    schema = tmp_path / "when.yang"
+    schema.write_text('module m { namespace "urn:m"; prefix m; leaf gate { type string; } leaf x { when "../gate = \'yes\'"; type uint8; default 3; } }')
+    module = parse_yang_file(str(schema))
+    assert "pub const x: u8 = 3;" in emit_config(module, {"gate": "yes"}, "zig")
+    assert "pub const x" not in emit_config(module, {"gate": "no"}, "zig")
+    with pytest.raises(ValueError, match="not allowed by when"):
+        emit_config(module, {"gate": "no", "x": 4}, "zig")

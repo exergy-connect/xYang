@@ -49,7 +49,6 @@ test("invalid data preserves destination and keeps stdout empty", () => {
 
 for (const [name, body, input, message] of [
   ["unsupported type", 'leaf x { type union { type uint8; type string; } }', '{"x":"text"}', /unsupported config type union/],
-  ["conditional default", 'leaf x { when "true()"; type uint8; default 1; }', '{}', /does not yet support when/],
   ["invalid inherited default", 'typedef port { type uint8; default 256; } leaf x { type port; }', '{}', /invalid schema default/],
   ["namespace collision", 'container x { presence enabled; leaf present { type boolean; } }', '{"x":{"present":true}}', /identifier collision/],
 ]) {
@@ -65,6 +64,20 @@ for (const [name, body, input, message] of [
     assert.equal(readFileSync(destination, "utf8"), "old");
   });
 }
+
+test("when controls emission and defaults", () => {
+  const schema = join(directory, "when.yang");
+  writeFileSync(schema, `module m { namespace "urn:m"; prefix m; leaf gate { type string; } leaf x { when "../gate = 'yes'"; type uint8; default 3; } }`);
+  const yes = run(["--emit-config=zig"], '{"gate":"yes"}', schema);
+  assert.equal(yes.status, 0, yes.stderr);
+  assert.match(yes.stdout, /pub const x: u8 = 3;/);
+  const no = run(["--emit-config=zig"], '{"gate":"no"}', schema);
+  assert.equal(no.status, 0, no.stderr);
+  assert.doesNotMatch(no.stdout, /pub const x/);
+  const invalid = run(["--emit-config=zig"], '{"gate":"no","x":4}', schema);
+  assert.equal(invalid.status, 1, invalid.stderr);
+  assert.match(invalid.stderr, /condition evaluates to false/);
+});
 
 for (const args of [["--emit-path=config.zig"], ["--emit-config=cpp"], ["--emit-config=zig", "--rpc=operation"]]) {
   test(`usage error: ${args.join(" ")}`, () => {

@@ -1,7 +1,7 @@
 """Deterministic source constants from validated datastore instances.
 
 The CLI validates before calling this module. Unsupported schema constructs are
-errors, including conditional defaults whose applicability cannot be established.
+errors; conditional nodes and defaults are emitted only when their ``when`` holds.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from .module import resolve_typedef
 from .validator.type_checker import TypeChecker
 from .xpath.node import Context, Node
 from .xpath.evaluator import XPathEvaluator
+from .xpath.utils import yang_bool
 from .validator.if_feature_eval import build_enabled_features_map, stmt_if_features_satisfied
 
 
@@ -62,26 +63,43 @@ def config_constants(module: Any, data: Any, *, native_json: bool = False,
         return stmt_if_features_satisfied(getattr(stmt, "if_features", []), module, enabled,
                                          getattr(stmt, "included_from", None))
 
-    def children(schema: Any, obj: dict, parent_module: str) -> list[Any]:
+    def when_active(stmt: Any, parent_node: Node, current_node: Node, here: tuple[str, ...], present: bool) -> bool:
+        when = getattr(stmt, "when", None)
+        if when is None:
+            return True
+        node = parent_node if getattr(when, "evaluate_with_parent_context", False) else current_node
+        try:
+            allowed = yang_bool(evaluator.eval(when.ast, Context(node, root), node))
+        except Exception as exc:
+            raise ValueError(f"/{'/'.join(here)}: error evaluating when expression") from exc
+        if not allowed and present:
+            raise ValueError(f"/{'/'.join(here)}: node is not allowed by when condition")
+        return allowed
+
+    def children(schema: Any, obj: dict, parent_module: str, parent_node: Node) -> list[Any]:
         result = []
         statements = schema.statements
         for stmt in statements:
             if not active(stmt):
                 continue
-            if isinstance(stmt, (YangChoiceStmt, YangCaseStmt)) and getattr(stmt, "when", None) is not None:
-                raise ValueError(f"{stmt.name}: config emission does not yet support when")
             if isinstance(stmt, YangChoiceStmt):
                 cases = stmt.cases
                 selected = [case for case in cases if any(
                     instance_member_lookup(obj, child, parent_module)[1] is not None
-                    for child in children(case, obj, parent_module))]
+                    for child in children(case, obj, parent_module, parent_node))]
+                if getattr(stmt, "when", None) is not None and not when_active(
+                        stmt, parent_node, parent_node, (stmt.name,), bool(selected)):
+                    continue
                 if not selected:
                     selected = [case for case in cases if case.name == stmt.default]
                 for case in selected:
-                    if active(case):
-                        result.extend(children(case, obj, parent_module))
+                    has_data = any(
+                        instance_member_lookup(obj, child, parent_module)[1] is not None
+                        for child in children(case, obj, parent_module, parent_node))
+                    if active(case) and when_active(case, parent_node, parent_node, (case.name,), has_data):
+                        result.extend(children(case, obj, parent_module, parent_node))
             elif isinstance(stmt, YangCaseStmt):
-                result.extend(children(stmt, obj, parent_module))
+                result.extend(children(stmt, obj, parent_module, parent_node))
             elif isinstance(stmt, (YangNotificationStmt, YangInputStmt, YangOutputStmt)):
                 continue
             elif isinstance(stmt, (YangContainerStmt, YangListStmt, YangLeafStmt,
@@ -89,8 +107,8 @@ def config_constants(module: Any, data: Any, *, native_json: bool = False,
                 result.append(stmt)
         return result
 
-    def walk(schema: Any, obj: dict, path: tuple[str, ...], parent_module: str) -> None:
-        statements = children(schema, obj, parent_module)
+    def walk(schema: Any, obj: dict, path: tuple[str, ...], parent_module: str, parent_node: Node) -> None:
+        statements = children(schema, obj, parent_module, parent_node)
         recognized = {instance_member_lookup(obj, stmt, parent_module)[1] for stmt in statements}
         unknown = set(obj) - recognized
         if unknown:
@@ -100,19 +118,24 @@ def config_constants(module: Any, data: Any, *, native_json: bool = False,
             name = stmt.name if owner == parent_module else f"{owner}:{stmt.name}"
             here = (*path, name)
             value, key = instance_member_lookup(obj, stmt, parent_module)
-            if getattr(stmt, "when", None) is not None:
-                raise ValueError(f"/{'/'.join(here)}: config emission does not yet support when")
+            current_node = Node(value if key is not None else None, stmt, parent_node)
+            if isinstance(stmt, YangListStmt) and key is not None:
+                for entry in value:
+                    if not when_active(stmt, parent_node, Node(entry, stmt, parent_node), here, True):
+                        raise ValueError(f"/{'/'.join(here)}: list entry is not allowed by when condition")
+            elif not when_active(stmt, parent_node, current_node, here, key is not None):
+                continue
             if isinstance(stmt, YangContainerStmt):
                 if key is not None and stmt.presence is not None:
                     out.append(Constant((*here, "present"), "boolean", True))
                 if key is not None or stmt.presence is None:
-                    walk(stmt, value if key is not None else {}, here, owner)
+                    walk(stmt, value if key is not None else {}, here, owner, current_node)
                 continue
             if isinstance(stmt, YangListStmt):
                 if key is not None:
                     out.append(Constant((*here, "count"), "uint64", len(value)))
                     for i, entry in enumerate(value):
-                        walk(stmt, entry, (*here, f"item_{i}"), owner)
+                        walk(stmt, entry, (*here, f"item_{i}"), owner, Node(entry, stmt, parent_node))
                 continue
             if isinstance(stmt, (YangAnydataStmt, YangAnyxmlStmt)):
                 if key is not None:
@@ -153,7 +176,7 @@ def config_constants(module: Any, data: Any, *, native_json: bool = False,
                     if issues:
                         raise ValueError(f"/{'/'.join(here)}: invalid schema default: {issues}")
             out.append(Constant(here, kind, decoded, array))
-    walk(module, projected, (), module.name)
+    walk(module, projected, (), module.name, root)
     return out
 
 

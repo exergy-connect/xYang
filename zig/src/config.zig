@@ -7,6 +7,9 @@ const instance = @import("encoding/instance.zig");
 const rfc = @import("encoding/rfc7951.zig");
 const features = @import("if_feature_eval.zig");
 const tc = @import("validator/type_checker.zig");
+const xpath = @import("xpath/xpath.zig");
+const xpath_utils = @import("xpath/utils.zig");
+const schema_nav = @import("xpath/schema_nav.zig");
 const A = std.mem.Allocator;
 const S = ast.Statement;
 const Val = jv.Val;
@@ -22,6 +25,7 @@ pub const Generator = struct {
     message: []const u8 = "",
     enabled: features.EnabledFeatures = .empty,
     constants: std.ArrayList(Constant) = .empty,
+    xpath_index: schema_nav.Index = .{},
 
     fn fail(self: *Generator, path: []const u8, comptime fmt: []const u8, args: anytype) Error {
         self.message = self.a.print("/{s}: {s}", .{ path, self.a.print(fmt, args) catch return error.OutOfMemory }) catch return error.OutOfMemory;
@@ -32,34 +36,41 @@ pub const Generator = struct {
         return features.ifFeaturesSatisfied(self.a, s.if_features.items, self.module, &self.enabled, s.included_from);
     }
 
-    fn children(self: *Generator, statements: []const *S, obj: *const jv.Object, keys: *rfc.MemberKeys) Error![]const *S {
+    fn children(self: *Generator, statements: []const *S, obj: *const jv.Object, keys: *rfc.MemberKeys, parent_node: *const xpath.Node, root_node: *const xpath.Node, path: []const u8) Error![]const *S {
         var result: std.ArrayList(*S) = .empty;
         for (statements) |s| {
             if (!try self.active(s)) continue;
             switch (s.kind()) {
                 .choice => {
-                    if (s.when != null) return self.fail(s.name, "config emission does not yet support when", .{});
                     var selected: std.ArrayList(*S) = .empty;
                     for (s.data.choice.cases.items) |case| {
-                        for (try self.children(case.statements.items, obj, keys)) |child| {
+                        for (try self.children(case.statements.items, obj, keys, parent_node, root_node, path)) |child| {
                             if (try keys.present(obj, child)) {
                                 try selected.append(self.a, case);
                                 break;
                             }
                         }
                     }
+                    const choice_path = if (path.len == 0) s.name else try self.a.print("{s}/{s}", .{ path, s.name });
+                    if (!try self.whenActive(s, parent_node, parent_node, root_node, choice_path, selected.items.len > 0)) continue;
                     if (selected.items.len == 0) if (s.data.choice.default) |default| {
                         for (s.data.choice.cases.items) |case| if (std.mem.eql(u8, case.name, default)) try selected.append(self.a, case);
                     };
                     for (selected.items) |case| {
                         if (!try self.active(case)) continue;
-                        if (case.when != null) return self.fail(case.name, "config emission does not yet support when", .{});
-                        try result.appendSlice(self.a, try self.children(case.statements.items, obj, keys));
+                        var has_data = false;
+                        for (try self.children(case.statements.items, obj, keys, parent_node, root_node, path)) |child| {
+                            if (try keys.present(obj, child)) { has_data = true; break; }
+                        }
+                        const case_path = if (path.len == 0) case.name else try self.a.print("{s}/{s}", .{ path, case.name });
+                        if (try self.whenActive(case, parent_node, parent_node, root_node, case_path, has_data))
+                            try result.appendSlice(self.a, try self.children(case.statements.items, obj, keys, parent_node, root_node, path));
                     }
                 },
                 .case => {
-                    if (s.when != null) return self.fail(s.name, "config emission does not yet support when", .{});
-                    try result.appendSlice(self.a, try self.children(s.statements.items, obj, keys));
+                    const case_path = if (path.len == 0) s.name else try self.a.print("{s}/{s}", .{ path, s.name });
+                    if (try self.whenActive(s, parent_node, parent_node, root_node, case_path, false))
+                        try result.appendSlice(self.a, try self.children(s.statements.items, obj, keys, parent_node, root_node, path));
                 },
                 .container, .list, .leaf, .leaf_list, .anydata, .anyxml => try result.append(self.a, s),
                 else => {},
@@ -68,9 +79,23 @@ pub const Generator = struct {
         return result.items;
     }
 
-    fn walk(self: *Generator, statements: []const *S, obj: *const jv.Object, path: []const u8, parent: []const u8, checker: *tc.TypeChecker) Error!void {
+    fn whenActive(self: *Generator, s: *const S, parent_node: *const xpath.Node, current_node: *const xpath.Node, root_node: *const xpath.Node, path: []const u8, present: bool) Error!bool {
+        const w = s.when orelse return true;
+        const expr = w.ast orelse return self.fail(path, "cannot evaluate empty when expression", .{});
+        const node = if (w.evaluate_with_parent_context) parent_node else current_node;
+        var ev: xpath.Evaluator = .{ .a = self.a, .schema_index = &self.xpath_index };
+        const result = ev.eval(expr, .{ .current = node, .root = root_node }, node) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.XPathEval => return self.fail(path, "error evaluating when expression: {s}", .{ev.message}),
+        };
+        const allowed = xpath_utils.yangBool(result);
+        if (!allowed and present) return self.fail(path, "node is not allowed by when condition", .{});
+        return allowed;
+    }
+
+    fn walk(self: *Generator, statements: []const *S, obj: *const jv.Object, path: []const u8, parent: []const u8, checker: *tc.TypeChecker, parent_node: *const xpath.Node, root_node: *const xpath.Node) Error!void {
         var keys: rfc.MemberKeys = .{ .a = self.a, .parent_module = parent };
-        const nodes = try self.children(statements, obj, &keys);
+        const nodes = try self.children(statements, obj, &keys, parent_node, root_node, path);
         var recognized: std.StringHashMapUnmanaged(void) = .empty;
         for (nodes) |s| if (try keys.key(s)) |key| try recognized.put(self.a, key, {});
         for (obj.keys()) |key| if (!recognized.contains(key)) return self.fail(path, "unsupported config member: {s}", .{key});
@@ -79,19 +104,28 @@ pub const Generator = struct {
             const here = if (path.len == 0) name else try self.a.print("{s}/{s}", .{ path, name });
             const owner = rfc.definingModuleName(s, parent);
             const found = try keys.lookup(obj, s);
-            if (s.when != null) return self.fail(here, "config emission does not yet support when", .{});
+            const current_node = try xpath.node.newNode(self.a, if (found.json_key != null) found.value else .null, .{ .stmt = s }, parent_node);
+            if (s.kind() == .list and found.json_key != null) {
+                for (found.value.array) |entry| {
+                    const entry_node = try xpath.node.newNode(self.a, .{ .object = entry.object }, .{ .stmt = s }, parent_node);
+                    _ = try self.whenActive(s, parent_node, entry_node, root_node, here, true);
+                }
+            } else if (!try self.whenActive(s, parent_node, current_node, root_node, here, found.json_key != null)) continue;
             switch (s.kind()) {
                 .container => {
                     if (found.json_key != null and s.data.container.presence != null)
                         try self.constants.append(self.a, .{ .path = try self.a.print("{s}/present", .{here}), .kind = "boolean", .value = .{ .bool = true } });
                     if (found.json_key != null or s.data.container.presence == null) {
                         const empty: jv.Object = .empty;
-                        try self.walk(s.statements.items, if (found.json_key != null) found.value.object else &empty, here, owner, checker);
+                        try self.walk(s.statements.items, if (found.json_key != null) found.value.object else &empty, here, owner, checker, current_node, root_node);
                     }
                 },
                 .list => if (found.json_key != null) {
                     try self.constants.append(self.a, .{ .path = try self.a.print("{s}/count", .{here}), .kind = "uint64", .value = .{ .int = found.value.array.len } });
-                    for (found.value.array, 0..) |entry, i| try self.walk(s.statements.items, entry.object, try self.a.print("{s}/item_{d}", .{ here, i }), owner, checker);
+                    for (found.value.array, 0..) |entry, i| {
+                        const entry_node = try xpath.node.newNode(self.a, .{ .object = entry.object }, .{ .stmt = s }, parent_node);
+                        try self.walk(s.statements.items, entry.object, try self.a.print("{s}/item_{d}", .{ here, i }), owner, checker, entry_node, root_node);
+                    }
                 },
                 .anydata, .anyxml => if (found.json_key != null) {
                     return self.fail(here, "unsupported config node", .{});
@@ -164,7 +198,9 @@ pub const Generator = struct {
         var walker: instance.Walk = .{ .a = self.a, .module = self.module, .native = options.native_json, .keys = &keys, .checker = &checker };
         const nodes = try walker.iterDocument(data, null, true);
         const projected = try instance.project(self.a, &keys, nodes.items);
-        try self.walk(self.module.statements.items, projected.data, "", self.module.name, &checker);
+        self.xpath_index = .{};
+        const root_node = try xpath.node.newNode(self.a, .{ .object = projected.data }, .{ .module = self.module }, null);
+        try self.walk(self.module.statements.items, projected.data, "", self.module.name, &checker, root_node, root_node);
         var output: std.Io.Writer.Allocating = .init(self.a);
         self.render(&output.writer, target) catch |err| switch (err) {
             error.WriteFailed => return error.OutOfMemory,
